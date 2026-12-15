@@ -4,20 +4,20 @@
   "version": "2.1.1",
   "description": "Tunneled only: SoC/Tunneled mode monitor, toolchange and nozzle-hours sync, and the OpenCreator Dashboard on port 8765.",
   "author": "pappicio",
-  "repository": "https://github.com/pappicio/Raspberry-C5-klipper_mode_monitor",
-  "type": "service",
-  "tunneled": true,
-  "soc": false,
-  "scripts": {
-    "install": "install.sh",
-    "update": "update.sh",
-    "uninstall": "uninstall.sh"
-  },
+  "homepage": "https://github.com/pappicio/Raspberry-C5-klipper_mode_monitor",
   "startup": [
     {
       "name": "server",
       "exec": "scripts/start.sh",
       "type": "service"
     }
-  ]
+  ],
+  "scripts": {
+    "install": "install.sh",
+    "update": "update.sh",
+    "uninstall": "uninstall.sh"
+  },
+  "requires": {
+    "modes": ["sbc"]
+  }
 }
