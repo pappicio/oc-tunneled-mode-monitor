@@ -1,0 +1,573 @@
+#!/usr/bin/env python3
+
+import json
+import logging
+import os
+import socket
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.error import URLError, HTTPError
+from urllib.parse import quote, unquote, urlsplit, parse_qs
+from custom_projects import (collect_custom_projects, discover_local_plugin_links,
+                             update_project, check_password, start_install,
+                             install_status)
+from urllib.request import urlopen
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+FRONTEND_DIR = BASE_DIR / "frontend"
+ASSETS_DIR = BASE_DIR / "assets"
+
+HOST = "0.0.0.0"
+PORT = 8765
+
+MOONRAKER = "http://127.0.0.1:7125"
+SOC_MONITOR = "http://127.0.0.1:8765"
+def load_creator_api():
+    # Same file the monitor reads, wherever the project lives (config dir clone or ~/printer_data/plugins).
+    config_path = Path(os.environ.get("OC_CONFIG_FILE")
+                       or Path.home() / "printer_data" / "config" / "config.json")
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        creator = str(config["creator_ip"]).strip()
+        if not creator:
+            raise ValueError("empty creator_ip")
+        return f"http://{creator}:8765"
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise RuntimeError(
+            f"Unable to load Creator API address from {config_path}: {exc}"
+        ) from exc
+
+
+CREATOR_API = load_creator_api()
+# Name used in links opened by the browser.
+CREATOR_NAME = urlsplit(CREATOR_API).hostname
+
+
+# Filled by the mDNS thread of klipper_mode_monitor.py.
+RADXA_IP = None
+
+
+def load_network_info():
+    host = urlsplit(CREATOR_API).hostname or ""
+    return {
+        "radxa_hostname": "opencreatorsbc.local",
+        "radxa_ip": RADXA_IP,
+        "creator_hostname": "opencreatorsoc.local",
+        "creator_ip": host if host.replace(".", "").isdigit() else None,
+    }
+
+
+OBJECTS = [
+    "webhooks", "print_stats", "display_status", "virtual_sdcard", "extruder", "heater_bed", "toolhead",
+    "mcu", "mcu eboard", "mcu eheaterboard", "mcu levelboard",
+    "temperature_host OrangePi3W_mcu",
+    "temperature_sensor mainboard_mcu",
+    "temperature_sensor toolhead_mcu",
+    "heater_fan heat_fan", "heater_fan heat_fan1",
+    "heater_fan heat_fan2", "heater_fan heat_fan3",
+    "fan_generic pcb_fan", "fan_generic heat_ctl_fan",
+    "fan_generic fanM106",
+]
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="[%(asctime)s] %(levelname)s %(message)s"
+)
+
+
+def fetch_json(url, timeout=4):
+    try:
+        with urlopen(url, timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except (URLError, HTTPError, TimeoutError, OSError, ValueError) as exc:
+        return {"_error": str(exc)}
+
+
+def fetch_text(url, timeout=3):
+    try:
+        with urlopen(url, timeout=timeout) as response:
+            return response.read().decode("utf-8").strip()
+    except (URLError, HTTPError, TimeoutError, OSError) as exc:
+        return None
+
+
+PLUGIN_LINKS_DELAY = 10       # first request after the monitor starts
+PLUGIN_LINKS_INTERVAL = 60    # then one request every minute
+PLUGIN_LINKS_CACHE = {"plugins": []}
+
+
+def refresh_plugin_links():
+    """Combine Creator 5 plugin links with locally discovered project links."""
+    global PLUGIN_LINKS_CACHE
+
+    data = fetch_json(f"{CREATOR_API}/api/plugins", 10)
+
+    # Keep the previous Creator list if its API is unavailable.
+    creator_plugins = PLUGIN_LINKS_CACHE.get("plugins", [])
+
+    if isinstance(data, dict) and isinstance(data.get("plugins"), list):
+        creator_plugins = [
+            {
+                "id": p.get("id"),
+                "name": p.get("name"),
+                "open_link": p.get("open_link"),
+            }
+            for p in data["plugins"]
+            if isinstance(p, dict) and p.get("open_link")
+        ]
+
+    merged = {}
+
+    for plugin in creator_plugins:
+        key = str(plugin.get("id") or plugin.get("open_link"))
+        merged[key] = plugin
+
+    # Read installed plugin manifests locally on the SBC. This is independent
+    # of the Creator API and does not require the plugin folder to be a Git repo.
+    try:
+        for plugin in discover_local_plugin_links():
+            key = str(plugin.get("id") or plugin.get("open_link"))
+            merged[key] = plugin
+    except Exception as exc:
+        logging.warning("Local installed plugin discovery failed: %s", exc)
+
+    # Add projects discovered from local oc_tunneled_component manifests.
+    try:
+        local_data = collect_custom_projects(force=True)
+        projects = local_data.get("projects", []) if isinstance(local_data, dict) else []
+
+        for project in projects:
+            if not isinstance(project, dict) or not project.get("open_link"):
+                continue
+
+            key = str(project.get("id") or project.get("open_link"))
+            merged[key] = {
+                "id": project.get("id"),
+                "name": project.get("name"),
+                "open_link": project.get("open_link"),
+                "source": "local",
+            }
+
+    except Exception as exc:
+        logging.warning("Local plugin links discovery failed: %s", exc)
+
+    PLUGIN_LINKS_CACHE = {"plugins": list(merged.values())}
+
+
+def plugin_links_loop():
+    time.sleep(PLUGIN_LINKS_DELAY)
+
+    # One GitHub check after startup. Further checks are user-triggered.
+    try:
+        collect_custom_projects(force=True, check_remote=True)
+    except Exception as exc:
+        logging.warning("Initial GitHub check failed: %s", exc)
+
+    while True:
+        try:
+            refresh_plugin_links()
+        except Exception as exc:
+            logging.warning("Plugin links refresh failed: %s", exc)
+        time.sleep(PLUGIN_LINKS_INTERVAL)
+
+
+threading.Thread(target=plugin_links_loop, name="plugin-links", daemon=True).start()
+
+
+def dashboard_print_progress(status):
+    # display_status follows M73 from the slicer; virtual_sdcard is the fallback.
+    for name in ("display_status", "virtual_sdcard"):
+        value = (status.get(name) or {}).get("progress")
+        if isinstance(value, (int, float)):
+            return value
+    return None
+
+
+def collect_dashboard():
+    query = "&".join(quote(name, safe="") for name in OBJECTS)
+    printer_data = fetch_json(
+        f"{MOONRAKER}/printer/objects/query?{query}"
+    )
+    printer_status = printer_data.get("result", {}).get("status", {})
+
+    server_info = fetch_json(f"{MOONRAKER}/server/info")
+    update_data = fetch_json(f"{MOONRAKER}/machine/update/status", 10)
+
+    creator = fetch_json(f"{CREATOR_API}/api/status")
+    soc_mode = fetch_text(f"{SOC_MONITOR}/status")
+
+    mcu_names = [
+        "mcu", "mcu eboard", "mcu eheaterboard", "mcu levelboard"
+    ]
+
+    fan_names = [
+        "heater_fan heat_fan", "heater_fan heat_fan1",
+        "heater_fan heat_fan2", "heater_fan heat_fan3",
+        "fan_generic pcb_fan", "fan_generic heat_ctl_fan",
+        "fan_generic fanM106",
+    ]
+
+    temperatures = {
+        "external_host": printer_status.get("temperature_host OrangePi3W_mcu"),
+        "radxa": printer_status.get("temperature_host OrangePi3W_mcu"),
+        "mainboard": printer_status.get("temperature_sensor mainboard_mcu"),
+        "toolhead": printer_status.get("temperature_sensor toolhead_mcu"),
+        "nozzle": printer_status.get("extruder"),
+        "bed": printer_status.get("heater_bed"),
+    }
+
+    mcus = {
+        name: {
+            "connected": name in printer_status,
+            "chip": printer_status.get(name, {}).get(
+                "mcu_constants", {}
+            ).get("MCU"),
+        }
+        for name in mcu_names
+    }
+
+    fans = {
+        name: {
+            "power": printer_status.get(name, {}).get("power"),
+            "speed": printer_status.get(name, {}).get("speed"),
+        }
+        for name in fan_names
+    }
+
+    versions = update_data.get("result", {}).get("version_info", {})
+    updates = []
+
+    for name, info in versions.items():
+        behind = info.get("commits_behind_count", 0)
+        updates.append({
+            "name": name,
+            "version": info.get("version"),
+            "remote_version": info.get("remote_version"),
+            "commits_behind": behind,
+            "dirty": info.get("is_dirty", False),
+            "error": info.get("last_error", ""),
+            "warnings": info.get("warnings", []),
+        })
+
+    mode = creator.get("mode")
+    if mode not in ("soc", "tunneled"):
+        mode = None
+
+    soc = {
+        "mode": (
+            "tunneled" if soc_mode == "on"
+            else "soc" if soc_mode == "off"
+            else None
+        ),
+        "reachable": soc_mode is not None,
+    }
+
+    return {
+        "printer": {
+            "connected": server_info.get("result", {}).get(
+                "klippy_connected", False
+            ),
+            "state": server_info.get("result", {}).get(
+                "klippy_state", "unknown"
+            ),
+            "print": dict(
+                printer_status.get("print_stats") or {},
+                progress=dashboard_print_progress(printer_status)
+            ),
+            "webhooks": printer_status.get("webhooks", {}),
+        },
+        "temperatures": temperatures,
+        "external_host_name": socket.gethostname(),
+        "network": load_network_info(),
+        "mcus": mcus,
+        "fans": fans,
+        "creator": {
+            "reachable": "_error" not in creator,
+            "mode": mode,
+            "screen": creator.get("screen"),
+        },
+        "soc": soc,
+        "updates": updates,
+        "update_manager_busy": update_data.get("result", {}).get(
+            "busy", False
+        ),
+        "errors": {
+            "printer": printer_data.get("_error"),
+            "updates": update_data.get("_error"),
+        },
+    }
+
+
+def collect_synchronization():
+    """Read-only comparison between the External Host and Creator 5."""
+    external = {
+        "toolchanges": fetch_text(f"{SOC_MONITOR}/api/toolchanges", 5),
+        "nozzle_hours": fetch_json(f"{SOC_MONITOR}/api/nozzle_hours", 5),
+        "firmware_res": fetch_json(f"{SOC_MONITOR}/api/firmware_res", 10),
+    }
+
+    mode_text = fetch_text(f"{SOC_MONITOR}/status", 4)
+    mode = (
+        "tunneled" if mode_text == "on"
+        else "soc" if mode_text == "off"
+        else None
+    )
+
+    creator = fetch_json(f"{CREATOR_API}/api/synchronization", 10)
+
+    return {
+        "success": True,
+        "mode": mode,
+        "sync_direction": (
+            "External Host → Creator 5" if mode == "soc"
+            else "Creator 5 → External Host" if mode == "tunneled"
+            else None
+        ),
+        "external_host": external,
+        "creator": creator,
+    }
+
+
+def read_password(handler):
+    # A function, not a method: the monitor calls DashboardHandler.do_POST
+    # with its own handler class.
+    try:
+        length = int(handler.headers.get("Content-Length", "0"))
+        if not 0 < length <= 4096:
+            return None
+        return json.loads(handler.rfile.read(length).decode("utf-8")).get("password")
+    except (ValueError, AttributeError, OSError):
+        return None
+
+
+class DashboardHandler(BaseHTTPRequestHandler):
+
+    def send_data(self, code, content, content_type):
+        body = content if isinstance(content, bytes) else content.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        parsed_url = urlsplit(self.path)
+        path = unquote(parsed_url.path)
+
+        if path == "/api/go-soc":
+            self.send_response(302)
+            self.send_header("Location", f"http://{CREATOR_NAME}:8765/go_soc")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return
+
+        if path == "/api/custom-projects/install-status":
+            job = parse_qs(parsed_url.query).get("job", [""])[0]
+            self.send_data(
+                200,
+                json.dumps(install_status(job), ensure_ascii=False),
+                "application/json; charset=utf-8",
+            )
+            return
+
+        if path == "/api/custom-projects":
+            force = parse_qs(parsed_url.query).get("refresh", ["0"])[0] == "1"
+            data = collect_custom_projects(force=force, check_remote=force)
+            self.send_data(
+                200,
+                json.dumps(data, ensure_ascii=False),
+                "application/json; charset=utf-8",
+            )
+            return
+
+        if path == "/api/plugin-links":
+            self.send_data(
+                200,
+                json.dumps(PLUGIN_LINKS_CACHE, ensure_ascii=False),
+                "application/json; charset=utf-8",
+            )
+            return
+
+        if path == "/api/synchronization":
+            data = collect_synchronization()
+            self.send_data(
+                200,
+                json.dumps(data, ensure_ascii=False),
+                "application/json; charset=utf-8",
+            )
+            return
+
+        if path == "/api/dashboard":
+            data = collect_dashboard()
+            self.send_data(
+                200,
+                json.dumps(data, ensure_ascii=False),
+                "application/json; charset=utf-8",
+            )
+            return
+
+        if path == "/":
+            path = "/index.html"
+
+        if path.startswith("/assets/"):
+            file_path = ASSETS_DIR / path.removeprefix("/assets/")
+        else:
+            file_path = FRONTEND_DIR / path.lstrip("/")
+
+        try:
+            resolved = file_path.resolve()
+            if not resolved.is_relative_to(BASE_DIR.resolve()):
+                raise ValueError("Invalid path")
+            if not resolved.is_file():
+                raise FileNotFoundError()
+            content_type = (
+                "text/css; charset=utf-8" if resolved.suffix == ".css"
+                else "application/javascript; charset=utf-8"
+                if resolved.suffix == ".js"
+                else "text/html; charset=utf-8"
+                if resolved.suffix == ".html"
+                else "application/octet-stream"
+            )
+            self.send_data(200, resolved.read_bytes(), content_type)
+        except (OSError, ValueError):
+            self.send_data(404, "Not found", "text/plain; charset=utf-8")
+
+    def do_POST(self):
+        path = unquote(urlsplit(self.path).path)
+        sync_items = {
+            "toolchanges",
+            "nozzle_hours",
+            "extruder",
+            "zoffset",
+        }
+        sync_prefix = "/api/synchronization/"
+        update_prefix = "/api/custom-projects/update/"
+
+        install_prefix = "/api/custom-projects/install/"
+
+        if path.startswith((update_prefix, install_prefix)):
+            force = parse_qs(urlsplit(self.path).query).get("force", ["0"])[0] == "1"
+            password = read_password(self)
+            # The custom header blocks requests forged by other web pages.
+            if self.headers.get("X-OC-Update") != "1":
+                error = "Forbidden"
+            else:
+                error = check_password(password)
+            if error:
+                result = {"success": False, "error": error}
+            elif path.startswith(update_prefix):
+                result = update_project(path[len(update_prefix):], force=force)
+            else:
+                result = start_install(path[len(install_prefix):], password, force=force)
+            self.send_data(
+                200,
+                json.dumps(result, ensure_ascii=False),
+                "application/json; charset=utf-8",
+            )
+            if result.get("restart"):
+                # systemd (Restart=always) starts the new version.
+                threading.Timer(1, os._exit, args=(0,)).start()
+            return
+
+        if path == "/api/go-soc":
+            try:
+                with urlopen(f"{CREATOR_API}/go_soc", timeout=15) as response:
+                    self.send_data(
+                        response.status,
+                        response.read(),
+                        response.headers.get(
+                            "Content-Type",
+                            "application/json; charset=utf-8",
+                        ),
+                    )
+            except (URLError, HTTPError, TimeoutError, OSError) as exc:
+                self.send_data(
+                    502,
+                    json.dumps({"success": False, "error": str(exc)}),
+                    "application/json; charset=utf-8",
+                )
+            return
+
+        if path.startswith(sync_prefix):
+            item = path[len(sync_prefix):]
+            if item not in sync_items:
+                self.send_data(
+                    404,
+                    json.dumps({"success": False, "error": "Unknown sync item"}),
+                    "application/json; charset=utf-8",
+                )
+                return
+
+            request = __import__(
+                "urllib.request", fromlist=["Request"]
+            ).Request(
+                f"{CREATOR_API}/api/synchronization/{item}",
+                data=b"",
+                headers={"Content-Length": "0"},
+                method="POST",
+            )
+
+            try:
+                with urlopen(request, timeout=30) as response:
+                    self.send_data(
+                        response.status,
+                        response.read(),
+                        response.headers.get(
+                            "Content-Type",
+                            "application/json; charset=utf-8",
+                        ),
+                    )
+            except (URLError, HTTPError, TimeoutError, OSError) as exc:
+                self.send_data(
+                    502,
+                    json.dumps({"success": False, "error": str(exc)}),
+                    "application/json; charset=utf-8",
+                )
+            return
+
+        screen_routes = {
+            "/api/screen/grumpy": "grumpy",
+            "/api/screen/helix": "helix",
+        }
+
+        screen = screen_routes.get(path)
+        if screen is None:
+            self.send_data(
+                404,
+                json.dumps({"success": False, "error": "Not found"}),
+                "application/json; charset=utf-8",
+            )
+            return
+
+        request = __import__("urllib.request", fromlist=["Request"]).Request(
+            f"{CREATOR_API}/api/screen/{screen}",
+            data=b"",
+            headers={"Content-Length": "0"},
+            method="POST",
+        )
+
+        try:
+            with urlopen(request, timeout=10) as response:
+                body = response.read()
+                content_type = response.headers.get(
+                    "Content-Type", "application/json; charset=utf-8"
+                )
+                self.send_data(response.status, body, content_type)
+        except (URLError, HTTPError, TimeoutError, OSError) as exc:
+            self.send_data(
+                502,
+                json.dumps({"success": False, "error": str(exc)}),
+                "application/json; charset=utf-8",
+            )
+
+    def log_message(self, fmt, *args):
+        logging.info("%s - %s", self.address_string(), fmt % args)
+
+
+if __name__ == "__main__":
+    logging.info("OpenCreator Dashboard listening on %s:%s", HOST, PORT)
+    ThreadingHTTPServer((HOST, PORT), DashboardHandler).serve_forever()

@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+
+OC_ID="oc-tunneled-mode-monitor"
+APP_NAME="klipper-mode-monitor"
+SERVICE_NAME="${APP_NAME}.service"
+APP_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+PLUGIN_DIR=$APP_DIR
+# shellcheck source=scripts/lib.sh
+. "$APP_DIR/scripts/lib.sh"
+
+USER_MARKER="$APP_DIR/.installed-user"
+
+if [ -f "$USER_MARKER" ]; then
+    INSTALLED_USER=$(cat "$USER_MARKER")
+    if [ -n "$INSTALLED_USER" ] && [ "$INSTALLED_USER" != "$OWNER" ]; then
+        echo "Installation user mismatch ($INSTALLED_USER installed it). No changes made." >&2
+        exit 1
+    fi
+fi
+
+# oc-plugin is responsible for stopping/disabling the service before uninstall.
+echo "Removing service unit..."
+$SUDO rm -f "$SYSTEMD_DIR/$SERVICE_NAME"
+$SUDO systemctl daemon-reload
+rm -f "$USER_MARKER"
+echo "Plugin files removed. config.json, printer data and sudoers rules were preserved."

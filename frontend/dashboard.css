@@ -1,0 +1,496 @@
+.oc-content {
+    padding: 12px 18px 24px;
+}
+
+.oc-section {
+    margin: 8px 0 18px;
+}
+
+.oc-section h3 {
+    margin: 0 0 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid #ffffff25;
+    color: #93c5fd;
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+}
+
+.oc-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 5px 0;
+    border-bottom: 1px solid #ffffff0c;
+}
+
+.oc-label {
+    color: #aebaca;
+    overflow-wrap: anywhere;
+}
+
+.oc-value {
+    text-align: right;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.oc-good { color: #4ade80; }
+.oc-bad { color: #f87171; }
+.oc-warning { color: #fbbf24; }
+
+.oc-loading,
+.oc-error {
+    padding: 15px 0;
+}
+
+.oc-error { color: #f87171; }
+
+.oc-footer {
+    margin-top: 20px;
+    color: #94a3b8;
+    font-size: 11px;
+    text-align: center;
+}
+
+
+/* Community Projects */
+.oc-project-toolbar {
+    display: flex;
+    justify-content: flex-end;
+    margin: 8px 0;
+}
+
+.oc-project-check {
+    border: 1px solid #64748b;
+    border-radius: 6px;
+    padding: 6px 10px;
+    background: #26364a;
+    color: #e5e7eb;
+    cursor: pointer;
+    font: inherit;
+}
+
+.oc-project-check:disabled {
+    opacity: .6;
+    cursor: wait;
+}
+
+.oc-project-card {
+    margin: 10px 0;
+    padding: 12px;
+    border: 1px solid #ffffff20;
+    border-radius: 8px;
+    background: #ffffff08;
+}
+
+.oc-project-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.oc-project-name {
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.oc-project-status {
+    flex-shrink: 0;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.oc-project-description {
+    margin: 7px 0;
+    color: #cbd5e1;
+}
+
+.oc-project-meta,
+.oc-project-commits {
+    margin-top: 7px;
+    color: #94a3b8;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+
+.oc-project-components {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 9px;
+}
+
+.oc-project-component {
+    padding: 3px 7px;
+    border-radius: 5px;
+    background: #334155;
+    color: #e2e8f0;
+    font-size: 11px;
+}
+
+.oc-project-link {
+    display: inline-block;
+    margin-top: 10px;
+    color: #93c5fd;
+    text-decoration: none;
+}
+
+.oc-project-link:hover {
+    text-decoration: underline;
+}
+
+.oc-project-warning {
+    margin: 7px 0 0;
+    color: #fbbf24;
+    font-size: 11px;
+}
+
+.oc-project-empty {
+    color: #94a3b8;
+    font-size: 12px;
+}
+
+
+/* Dashboard controls */
+.oc-control-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.oc-control-button {
+    border: 1px solid #64748b;
+    border-radius: 6px;
+    padding: 8px 11px;
+    background: #26364a;
+    color: #e5e7eb;
+    cursor: pointer;
+    font: inherit;
+}
+
+.oc-control-button:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
+
+/* Data synchronization */
+.oc-sync-card {
+    border: 1px solid var(--oc-border, #374151);
+    border-radius: 9px;
+    padding: 12px;
+    margin: 10px 0;
+    background: var(--oc-card-bg, rgba(255,255,255,0.025));
+    min-width: 0;
+}
+
+.oc-sync-card h4 {
+    margin: 0 0 10px;
+    font-size: 14px;
+    font-weight: 650;
+}
+
+.oc-sync-card .oc-row {
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.oc-sync-card .oc-label {
+    flex: 0 0 105px;
+}
+
+.oc-sync-card .oc-value {
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+.oc-sync-button {
+    display: block;
+    margin: 12px 0 0 auto;
+    border: 0;
+    border-radius: 6px;
+    padding: 8px 18px;
+    background: #2563eb;
+    color: #fff;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.oc-sync-button:disabled {
+    opacity: .6;
+    cursor: not-allowed;
+}
+
+.oc-sync-note {
+    margin: 8px 0 0;
+    color: #fbbf24;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+
+/* Full-width dashboard layout */
+html, body {
+    margin: 0;
+    min-height: 100%;
+    width: 100%;
+}
+
+body {
+    box-sizing: border-box;
+    background: var(--oc-bg, #18212e);
+    color: var(--oc-fg, #e5e7eb);
+    font: 13px/1.45 sans-serif;
+}
+
+.oc-panel {
+    display: block;
+    position: static;
+    width: 100%;
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+    background: transparent;
+    box-shadow: none;
+}
+
+.oc-content {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+    gap: 16px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 18px;
+}
+
+.oc-section {
+    min-width: 0;
+    margin: 0;
+}
+
+.oc-section:nth-of-type(2) {
+    grid-column: span 2;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: 0 12px;
+}
+
+.oc-section:nth-of-type(2) > h3 {
+    grid-column: 1 / -1;
+}
+
+.oc-section:nth-of-type(5) {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: 0 12px;
+}
+
+.oc-section:nth-of-type(5) > h3,
+.oc-section:nth-of-type(5) > .oc-project-toolbar,
+.oc-section:nth-of-type(5) > .oc-project-empty {
+    grid-column: 1 / -1;
+}
+
+.oc-footer {
+    grid-column: 1 / -1;
+}
+
+@media (max-width: 1100px) {
+    .oc-content {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .oc-section:nth-of-type(2) {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 700px) {
+    .oc-content {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 12px;
+        gap: 14px;
+    }
+
+    .oc-section:nth-of-type(2),
+    .oc-section:nth-of-type(5) {
+        grid-column: 1;
+        display: block;
+    }
+}
+
+
+/* Dashboard readability improvements */
+.oc-section h3 { font-size: 14px; }
+.oc-row { font-size: 14px; }
+.oc-label, .oc-value { font-size: 15px; }
+.oc-control-button, .oc-sync-button, .oc-project-check {
+    font-size: 15px;
+    padding: 9px 14px;
+}
+.oc-sync-card h4 { font-size: 15px; }
+.oc-sync-note { font-size: 13px; }
+.oc-project-name { font-size: 16px; }
+.oc-project-status { font-size: 14px; }
+.oc-project-description { font-size: 14px; }
+.oc-project-meta, .oc-project-commits { font-size: 13px; }
+.oc-project-component { font-size: 13px; }
+.oc-project-warning, .oc-project-empty { font-size: 13px; }
+.oc-project-link { font-size: 14px; }
+
+/* Nozzle Hours label layout */
+.oc-nozzle-hours-row .oc-label {
+    flex: 1 1 0;
+    min-width: 0;
+    white-space: nowrap;
+}
+.oc-nozzle-hours-row .oc-value {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+/* SBC hostname: same appearance as IP values */
+.oc-sbc-hostname {
+    color: #4ade80;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.oc-plugin-links {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.oc-plugin-link {
+    padding: 8px 14px;
+    border: 1px solid #64748b;
+    border-radius: 6px;
+    background: #334155;
+    color: #f1f5f9;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.oc-plugin-link:hover {
+    border-color: #93c5fd;
+    color: #93c5fd;
+}
+
+/* Plugin cards, same shape as OpenCreator Commander  */
+#oc-community-projects { display: block !important; }
+.oc-pl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0 14px; }
+.oc-pl-button { padding: 9px 14px; border: 1px solid #2d3745; border-radius: 6px; background: #1f2733; color: #e5e7eb; font: inherit; cursor: pointer; }
+.oc-pl-button.primary { background: #3487e8; border-color: #3487e8; color: #fff; }
+.oc-pl-button:disabled { opacity: .6; cursor: wait; }
+.oc-pl-message { color: #94a3b8; }
+.oc-pl-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.oc-pl-tile { display: flex; flex-direction: column; align-items: center; padding: 12px; border: 1px solid #2d3745; border-radius: 6px; background: #1f2733; color: #e5e7eb; font: inherit; cursor: pointer; }
+.oc-pl-tile strong { font-size: 26px; }
+.oc-pl-tile small { color: #94a3b8; font-size: 13px; }
+.oc-pl-tile.active { border-color: #3487e8; }
+.oc-pl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.oc-pl-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px; border: 1px solid #2d3745; border-radius: 10px; background: #1a2029; }
+.oc-pl-card h4 { margin: 0; font-size: 20px; color: #f1f5f9; }
+.oc-pl-card p { margin: 0; }
+.oc-pl-card p, .oc-pl-card small { color: #94a3b8; font-size: 14px; overflow-wrap: anywhere; }
+.oc-pl-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.oc-pl-badge { padding: 2px 8px; border: 1px solid currentColor; border-radius: 99px; font-size: 12px; }
+.oc-pl-badge.green { color: #4ade80; }
+.oc-pl-badge.red { color: #f87171; }
+.oc-pl-badge.blue { color: #60a5fa; }
+.oc-pl-badge.orange { color: #ffb15c; }
+.oc-pl-badge.gray { color: #94a3b8; }
+.oc-pl-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+.oc-pl-button.danger { color: #f87171; }
+.oc-pl-card .oc-project-link { margin-top: 0; overflow-wrap: anywhere; }
+.oc-modal { position: fixed; inset: 0; display: grid; place-items: center; background: #000a; z-index: 10000; }
+.oc-modal-box { display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; width: min(760px, 94vw); max-height: 85vh; padding: 16px; border: 1px solid #2d3745; border-radius: 10px; background: #1a2029; color: #e5e7eb; }
+.oc-modal-box p { margin: 0; overflow-wrap: anywhere; }
+.oc-modal-box pre { overflow: auto; min-height: 120px; margin: 0; padding: 10px; background: #0b0f14; font-size: 13px; white-space: pre-wrap; }
+.oc-modal-form { display: flex; flex-direction: column; gap: 10px; }
+.oc-modal-input { padding: 9px; border: 1px solid #2d3745; border-radius: 6px; background: #0b0f14; color: #e5e7eb; font: inherit; }
+.oc-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* One full-width column: every section stacked, starting from Printer */
+.oc-content { grid-template-columns: minmax(0, 1fr); }
+.oc-section:nth-of-type(n) { grid-column: 1 / -1; }
+.oc-section:nth-of-type(2) {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+/* Printer "Infos" card: long labels (host names) need the room */
+.oc-info-card .oc-label {
+    flex: 1 1 auto;
+}
+
+.oc-info-card {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: 0 28px;
+}
+.oc-info-card > h4 { grid-column: 1 / -1; }
+.oc-info-card .oc-row { align-items: center; }
+
+/* Temperatures / MCU boards: rows flow in columns instead of one long list */
+.oc-flow {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: 0 28px;
+    align-content: start;
+}
+.oc-flow > h3 { grid-column: 1 / -1; }
+
+/* Rows above the sync cards span the full width */
+.oc-section:nth-of-type(2) > .oc-row { grid-column: 1 / -1; }
+
+/* Sync cards: each External/Creator pair has its own shade, alternating
+   dark / light, so the pairs read as groups */
+.oc-sync-card:not(.oc-info-card) > .oc-row {
+    padding: 5px 8px;
+    margin: 0 -8px;
+    border-bottom-color: transparent;
+}
+.oc-sync-card:not(.oc-info-card) > .oc-row:nth-child(4n+2):not(.oc-status-row),
+.oc-sync-card:not(.oc-info-card) > .oc-row:nth-child(4n+3):not(.oc-status-row) {
+    background: rgba(0, 0, 0, 0.20);
+}
+.oc-sync-card:not(.oc-info-card) > .oc-row:nth-child(4n):not(.oc-status-row),
+.oc-sync-card:not(.oc-info-card) > .oc-row:nth-child(4n+1):not(.oc-status-row) {
+    background: rgba(255, 255, 255, 0.06);
+}
+.oc-sync-card > .oc-status-row {
+    border-top: 1px solid #ffffff18;
+    margin-top: 4px;
+}
+
+a.oc-pl-button { display: inline-block; text-decoration: none; }
+
+
+/* Locally discovered Mode Monitor project links */
+.oc-plugin-link-local {
+    background: #1e293b;
+    border-color: #475569;
+}
+
+.oc-plugin-link-local:hover {
+    background: #172033;
+    border-color: #94a3b8;
+    color: #f1f5f9;
+}
+
+/* Infos card: 4 columns x 2 rows, same on both dashboards; never split an IP */
+.oc-info-card { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1559px) { .oc-info-card { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 799px) { .oc-info-card { grid-template-columns: minmax(0, 1fr); } }
+.oc-info-card .oc-value { white-space: nowrap; overflow-wrap: normal; }
+.oc-info-card .oc-sbc-hostname { font-weight: 400; }

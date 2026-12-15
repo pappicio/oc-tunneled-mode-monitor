@@ -1,0 +1,112 @@
+#!/bin/sh
+set -eu
+
+OC_ID="oc-tunneled-mode-monitor"
+APP_NAME="klipper-mode-monitor"
+SERVICE_NAME="${APP_NAME}.service"
+APP_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+PLUGIN_DIR=$APP_DIR
+# shellcheck source=scripts/lib.sh
+. "$APP_DIR/scripts/lib.sh"
+
+OWNER_GROUP=$(id -gn "$OWNER")
+CONFIG_FILE="$CONFIG_DIR/config.json"
+SERVICE_DEST="$SYSTEMD_DIR/$SERVICE_NAME"
+SUDOERS_DIR=${OC_SUDOERS_DIR:-/etc/sudoers.d}
+SUDOERS_FILE="$SUDOERS_DIR/${APP_NAME}-${OWNER}"
+USER_MARKER="$APP_DIR/.installed-user"
+
+log() { printf '\n[%s] %s\n' "$APP_NAME" "$1"; }
+fail() { echo "ERROR: $*" >&2; exit 1; }
+
+[ -x /usr/bin/python3 ] || fail "Python 3 is required."
+if [ -n "$SUDO" ]; then command -v sudo >/dev/null 2>&1 || fail "sudo is required."; fi
+
+for file in \
+    klipper_mode_monitor.py \
+    backend/dashboard_server.py \
+    backend/custom_projects.py \
+    frontend/index.html \
+    frontend/dashboard.js \
+    frontend/dashboard.css \
+    integration/opencreator-inject.js
+do
+    [ -f "$APP_DIR/$file" ] || fail "Missing project file: $file"
+done
+
+log "Checking configuration..."
+if [ ! -f "$CONFIG_FILE" ]; then
+    run_as_owner mkdir -p "$CONFIG_DIR"
+    printf '{\n    "creator_ip": "%s"\n}\n' "${OC_CREATOR_IP:-opencreatorsoc.local}" | run_as_owner tee "$CONFIG_FILE" >/dev/null
+    echo "Created $CONFIG_FILE (creator_ip = ${OC_CREATOR_IP:-opencreatorsoc.local})."
+fi
+/usr/bin/python3 - "$CONFIG_FILE" <<'PY'
+import json
+import re
+import sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    config = json.load(f)
+if not re.fullmatch(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*", str(config["creator_ip"])):
+    raise SystemExit("Invalid creator_ip in config.json")
+print("Configuration valid. Existing settings preserved.")
+PY
+
+log "Checking Python syntax..."
+/usr/bin/python3 - "$APP_DIR/klipper_mode_monitor.py" "$APP_DIR/backend/dashboard_server.py" "$APP_DIR/backend/custom_projects.py" <<'PY'
+import ast
+import sys
+for path in sys.argv[1:]:
+    with open(path, encoding="utf-8") as f:
+        ast.parse(f.read(), path)
+PY
+
+log "Checking restart permissions..."
+RULES='/usr/bin/systemctl restart klipper.service
+/usr/bin/systemctl restart --no-block KlipperScreen.service'
+if [ -n "$SUDO" ]; then
+    SUDO_LIST=$(sudo -n -l 2>/dev/null || true)
+else
+    SUDO_LIST=$(sudo -n -l -U "$OWNER" 2>/dev/null || true)
+fi
+MISSING=0
+case "$SUDO_LIST" in
+    *'NOPASSWD: ALL'*) ;;
+    *)
+        printf '%s\n' "$RULES" | while IFS= read -r rule; do
+            [ -n "$rule" ] || continue
+            if ! printf '%s\n' "$SUDO_LIST" | grep -F "$rule" >/dev/null 2>&1; then
+                echo "$rule" >> "${TMPDIR:-/tmp}/oc-tmm-missing-$$"
+            fi
+        done
+        if [ -s "${TMPDIR:-/tmp}/oc-tmm-missing-$$" ]; then MISSING=1; fi
+        rm -f "${TMPDIR:-/tmp}/oc-tmm-missing-$$"
+        ;;
+esac
+
+if [ "$MISSING" -eq 1 ]; then
+    SUDOERS_TMP=$(mktemp)
+    printf '%s ALL=(root) NOPASSWD: /usr/bin/systemctl restart klipper.service\n' "$OWNER" > "$SUDOERS_TMP"
+    printf '%s ALL=(root) NOPASSWD: /usr/bin/systemctl restart --no-block KlipperScreen.service\n' "$OWNER" >> "$SUDOERS_TMP"
+    if ! $SUDO visudo -cf "$SUDOERS_TMP"; then
+        rm -f "$SUDOERS_TMP"
+        fail "Invalid sudoers rule."
+    fi
+    $SUDO install -o root -g root -m 0440 "$SUDOERS_TMP" "$SUDOERS_FILE"
+    rm -f "$SUDOERS_TMP"
+    log "Restart permissions installed."
+else
+    log "Existing passwordless permissions are sufficient."
+fi
+
+log "Removing legacy systemd service if present..."
+$SUDO systemctl disable --now "$SERVICE_NAME.service" >/dev/null 2>&1 || true
+$SUDO rm -f "$SERVICE_DEST"
+printf '%s\n' "$OWNER" | run_as_owner tee "$USER_MARKER" >/dev/null
+$SUDO systemctl daemon-reload
+
+log "Installation files prepared. oc-plugin will manage service start/stop."
+echo "Project: $APP_DIR"
+echo "User: $OWNER"
+echo "Lifecycle: oc-plugin"
+echo "Port: 8765"
+echo "Configuration preserved: $CONFIG_FILE"
