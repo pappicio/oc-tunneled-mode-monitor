@@ -209,6 +209,8 @@ def refresh_services(items):
         it["services"] = [dict(zip(("name", "state", "detail"), (n,) + (("disabled", "") if dis else item_status(it["id"], n))))
                           for n in names]
     return items
+
+
 def plugin_items():
     items = []
     if not PLUGINS_DIR.is_dir():
