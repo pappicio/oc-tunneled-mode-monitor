@@ -197,8 +197,6 @@ def item_status(pid, name):
     except OSError:
         pass
     return "running", ""
-
-
 def plugin_items():
     items = []
     if not PLUGINS_DIR.is_dir():

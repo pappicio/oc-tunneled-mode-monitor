@@ -50,7 +50,7 @@ def check(name, cond):
 
 data = P.collect_plugins(force=True)
 ids = [p["id"] for p in data["plugins"]]
-check("manager first, mdns second, then by name", ids[:4] == ["oc-plugin-manager-for-SBC", "oc-tunneled-mdns", "aaa-first", "zzz-other"])
+check("manager first, mdns second, then by name", ids == ["oc-plugin-manager-for-SBC", "oc-tunneled-mdns", "aaa-first", "zzz-other"])
 check("manager and mdns highlighted", [p["id"] for p in data["plugins"] if p["highlight"]] == ["oc-plugin-manager-for-SBC", "oc-tunneled-mdns"])
 check("oc-plugin found", data["oc_plugin"] is True)
 check("owner link", data["owner_url"] == "https://github.com/pappicio?tab=repositories")
@@ -90,7 +90,6 @@ check("disabled plugin", all(x["state"] == "disabled" for x in [p for p in P.col
 (plugins_dir / "state.json").unlink()
 for pr in procs:
     pr.kill()
-
 s, e = P.job_script("update", "aaa-first")
 check("update runs oc-plugin update", e is None and "oc-plugin update aaa-first" in s)
 s, e = P.job_script("force-update", "aaa-first")
