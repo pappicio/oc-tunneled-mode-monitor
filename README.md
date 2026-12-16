@@ -55,7 +55,7 @@ It combines:
 - Firmware calibration data synchronization.
 - SoC temperature transmission.
 - OpenCreator Dashboard.
-- Custom project information.
+- OpenCreator plugins on the SBC: list, GitHub check, install and update (and the OC plugin manager for SBC itself).
 - Printer screen switching controls.
 
 The application uses:
@@ -75,7 +75,7 @@ The Creator 5 and Radxa use the same port number on different devices.
 
     klipper_mode_monitor/
     ├── backend/
-    │   ├── custom_projects.py
+    │   ├── plugins.py
     │   └── dashboard_server.py
     ├── frontend/
     │   ├── index.html
@@ -308,7 +308,10 @@ Frontend:
 Dashboard API:
 
 - `GET /api/dashboard`
-- `GET /api/custom-projects`
+- `GET /api/sbc-plugins` (`?refresh=1` checks GitHub)
+- `GET /api/sbc-plugins/job-status?job=<id>`
+- `POST /api/sbc-plugins/pm-install`, `pm-update` (OC plugin manager for SBC)
+- `POST /api/sbc-plugins/update/<id>`, `force-update/<id>`, `install-url` (body: `{"password", "url"}`)
 - `GET /api/synchronization`
 - `GET /api/go-soc`
 - `POST /api/synchronization/<item>`
@@ -418,6 +421,27 @@ The Radxa unified application and the Creator 5 OpenCreator API Server are compl
 
 Both are required for the complete Creator 5 and Radxa integration, including mode switching, monitoring and data synchronization.
 
+## Plugins section of the Dashboard
+
+The **Plugins** section lists the real OpenCreator plugins installed on the SBC with `oc-plugin` (`~/printer_data/plugins/`). The old "Community Projects" (folders with an `oc_tunneled_component` file) are gone.
+
+- **All pappicio tunneled plugins here:** link to https://github.com/pappicio?tab=repositories (new tab), and a box for a git URL with **Install** (`oc-plugin install <url>`): any plugin repository works, yours or someone else's.
+- **First card: OC plugin manager for SBC** (`oc-plugin`). Not installed: **Install** (clones https://github.com/pappicio/oc-plugin-manager-for-SBC- into `~/oc-plugin-manager-for-SBC` and runs its `install.sh`). Installed: **Update** when GitHub has new commits, **Reinstall** (runs `install.sh` again, which also downloads the latest `oc_plugin.py`).
+- **Second card: oc-tunneled-mdns.** These two are highlighted.
+- Then every installed plugin, by name: version, author, branch, local and GitHub commit, local changes, **Open** (`open_link`), **Update** (`oc-plugin update <id>`), **Force Update** when tracked files were changed locally (discards those changes, then updates; untracked files such as settings are kept).
+- **Check for updates** checks GitHub for all of them (also once after the monitor starts). A plugin installed from a git URL is a git checkout: its commits are compared with GitHub. A plugin folder without git is checked through `repo` (or `homepage`) in its manifest, comparing the `version` with the manifest on GitHub.
+- Filters: All, Up to date, To update, Local changes, Unreachable.
+
+Install and update ask the password of the SBC user the monitor runs as (e.g. `pi`; the dialog shows it). It is checked with `unix_chkpwd`, then the action runs as a separate systemd unit (`oc-plugin-job`) so it survives when `oc-plugin` restarts this monitor. Blocked while printing or paused.
+
+The job runs **in a terminal** (a pseudo-terminal made with util-linux `script`), exactly like over SSH, and the job window **is that terminal**:
+
+- the output shows live; when a script asks something (e.g. oc-tunneled-mdns: install the twin on the Creator? its IP, SSH port, user, the Creator's SSH password) you type the answer in the line below and press Enter (an empty Enter accepts the `[default]`);
+- a question that mentions a password switches the line to hidden input; the terminal does not echo passwords either, so they never appear in the output;
+- **Ctrl+C** interrupts the script; **Close** leaves it running (with a warning).
+
+`sudo` is authenticated once at the start with the password typed in the Dashboard (askpass helper reading a RAM file in `/dev/shm`, removed when the job ends), so the scripts' own `sudo` calls in that terminal don't ask again. The password is never stored.
+
 ## OpenCreator plugin (tunneled only)
 
 `opencreator-plugin.json` declares it as `"type": "service"` (`klipper-mode-monitor.service`), `"tunneled": true`, `"soc": false`, so it can be installed with `oc-plugin` on the SBC. It can still be installed by cloning, as above.
@@ -426,6 +450,5 @@ Both are required for the complete Creator 5 and Radxa integration, including mo
 - First install without a `config.json` creates `~/printer_data/config/config.json` with `creator_ip` = `opencreatorsoc.local` (or `OC_CREATOR_IP`). An existing file is never changed.
 - `uninstall.sh` no longer asks for confirmation; it removes the service only, leaving `config.json`, the data files and the sudoers rules.
 - The Dashboard now reads `~/printer_data/config/config.json` (like the monitor) instead of the folder above the project, so the project can live anywhere (e.g. `~/printer_data/plugins/`).
-- The Dashboard's "projects" list still scans `~/printer_data/config` for `oc_tunneled_component` files; a plugin placed elsewhere is not listed there.
-- The Dashboard also scans `~/printer_data/plugins/plugin_singoli/<plugin>/opencreator-plugin.json` for a valid `open_link`. Each matching local plugin gets its own darker link button; no Git repository or Creator API change is required. The scan is refreshed with the existing plugin-link refresh cycle.
+- The Dashboard reads `~/printer_data/plugins/<plugin>/opencreator-plugin.json` for a valid `open_link`: each plugin gets its own link button. The scan is refreshed with the plugin-link refresh cycle.
 - `tests/run.sh` installs and removes it in a throw-away HOME with stubbed `systemctl` and `sudo`.

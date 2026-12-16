@@ -25,7 +25,7 @@ if [ -n "$SUDO" ]; then command -v sudo >/dev/null 2>&1 || fail "sudo is require
 for file in \
     klipper_mode_monitor.py \
     backend/dashboard_server.py \
-    backend/custom_projects.py \
+    backend/plugins.py \
     frontend/index.html \
     frontend/dashboard.js \
     frontend/dashboard.css \
@@ -73,7 +73,7 @@ if ! grep -rqs "opencreator-inject.js" /etc/nginx/sites-enabled/; then
 fi
 
 log "Checking Python syntax..."
-/usr/bin/python3 - "$APP_DIR/klipper_mode_monitor.py" "$APP_DIR/backend/dashboard_server.py" "$APP_DIR/backend/custom_projects.py" <<'PY'
+/usr/bin/python3 - "$APP_DIR/klipper_mode_monitor.py" "$APP_DIR/backend/dashboard_server.py" "$APP_DIR/backend/plugins.py" <<'PY'
 import ast
 import sys
 for path in sys.argv[1:]:
