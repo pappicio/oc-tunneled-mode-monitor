@@ -51,6 +51,27 @@ if not re.fullmatch(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*", str(config["creator_ip"]
 print("Configuration valid. Existing settings preserved.")
 PY
 
+log "Linking the Mainsail/Fluidd integration script..."
+UI_DIR="$OWNER_HOME/opencreator-ui"
+UI_LINK="$UI_DIR/opencreator-inject.js"
+UI_SRC="$APP_DIR/integration/opencreator-inject.js"
+run_as_owner mkdir -p "$UI_DIR"
+if [ -e "$UI_LINK" ] && [ ! -L "$UI_LINK" ]; then
+    run_as_owner mv "$UI_LINK" "$UI_LINK.bak-$(date +%Y%m%d-%H%M%S)"
+fi
+run_as_owner ln -sfn "$UI_SRC" "$UI_LINK"
+echo "OK: $UI_LINK -> $UI_SRC"
+if ! grep -rqs "opencreator-inject.js" /etc/nginx/sites-enabled/; then
+    echo "WARNING: nginx does not load the integration script, so there is no OpenCreator button in Mainsail/Fluidd."
+    echo "Add to the Mainsail/Fluidd server block (/etc/nginx/sites-available/<site>):"
+    echo "    inside 'location / { ... }':"
+    echo "        sub_filter '</body>' '<script src=\"/opencreator-inject.js\"></script></body>';"
+    echo "        sub_filter_once on;"
+    echo "    and a new block:"
+    echo "        location = /opencreator-inject.js { alias $UI_LINK; }"
+    echo "then: sudo nginx -t && sudo systemctl reload nginx"
+fi
+
 log "Checking Python syntax..."
 /usr/bin/python3 - "$APP_DIR/klipper_mode_monitor.py" "$APP_DIR/backend/dashboard_server.py" "$APP_DIR/backend/custom_projects.py" <<'PY'
 import ast

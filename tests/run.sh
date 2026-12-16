@@ -29,17 +29,24 @@ run() { local s="$1"; shift
     if [ "$(id -u)" -eq 0 ]; then runuser -u "$U" -- "${cmd[@]}"; else "${cmd[@]}"; fi; }
 
 for f in "$HERE"/*.sh "$HERE"/scripts/*.sh; do sh -n "$f" && ok "POSIX syntax $(basename "$f")" || bad "POSIX syntax $f"; done
-python3 -I -c "import json;d=json.load(open('$HERE/opencreator-plugin.json'));assert d['type']=='service' and d['tunneled'] is True and d['soc'] is False and d['service']=='klipper-mode-monitor.service'" && ok "manifest" || bad "manifest"
+python3 -I -c "import json;d=json.load(open('$HERE/opencreator-plugin.json'));assert d['requires']['modes']==['sbc'] and d['startup'][0]['exec']=='scripts/start.sh' and d['startup'][0]['type']=='service'" && ok "manifest" || bad "manifest"
 PYTHONPATH="$HERE/backend" python3 "$HERE/tests/test_local_plugin_links.py" && ok "local plugin links" || bad "local plugin links"
+
+# old broken integration link (project used to live in printer_data/config/klipper_mode_monitor)
+mkdir -p "$H/opencreator-ui"; ln -s "$C/klipper_mode_monitor/integration/opencreator-inject.js" "$H/opencreator-ui/opencreator-inject.js"
+chown -R "$U" "$H" 2>/dev/null
 
 # fresh install: config.json is created
 run install.sh >"$W/o.txt" 2>&1; rc=$?; check "install exits 0" test $rc -eq 0; [ $rc -eq 0 ] || cat "$W/o.txt"
 check "config.json created with .local default" grep -q '"creator_ip": "opencreatorsoc.local"' "$C/config.json"
-check "unit has user, HOME, project path" bash -c "grep -q '^User=$U' '$S/klipper-mode-monitor.service' && grep -q '^Environment=HOME=$H' '$S/klipper-mode-monitor.service' && grep -q 'ExecStart=/usr/bin/python3 -u $W/plugin/klipper_mode_monitor.py' '$S/klipper-mode-monitor.service' && grep -q '^WorkingDirectory=$W/plugin' '$S/klipper-mode-monitor.service'"
+check "no systemd unit (oc-plugin runs it)" test ! -e "$S/klipper-mode-monitor.service"
 check "sudoers has both restart rules" bash -c "grep -q 'systemctl restart klipper.service' '$SD/klipper-mode-monitor-$U' && grep -q 'restart --no-block KlipperScreen.service' '$SD/klipper-mode-monitor-$U'"
 check "service lifecycle left to oc-plugin" bash -c "! grep -Eq 'enable klipper-mode-monitor.service|restart klipper-mode-monitor.service' '$LOG'"
 check "marker written" grep -qx "$U" "$W/plugin/.installed-user"
 check "config.json owned by installing user" test "$(stat -c %U "$C/config.json")" = "$U"
+
+check "integration link points to the plugin" test "$(readlink "$H/opencreator-ui/opencreator-inject.js")" = "$W/plugin/integration/opencreator-inject.js"
+check "integration link resolves" test -f "$H/opencreator-ui/opencreator-inject.js"
 
 # existing config is preserved on reinstall/update
 printf '{\n    "creator_ip": "192.168.1.194"\n}\n' > "$C/config.json"
@@ -65,6 +72,7 @@ echo "$U" > "$W/plugin/.installed-user"
 run uninstall.sh >/dev/null 2>&1; check "uninstall exits 0" test $? -eq 0
 check "unit removed" test ! -e "$S/klipper-mode-monitor.service"
 check "marker removed" test ! -e "$W/plugin/.installed-user"
+check "integration link removed" test ! -L "$H/opencreator-ui/opencreator-inject.js"
 check "config.json and sudoers kept" bash -c "test -f '$C/config.json' && test -f '$SD/klipper-mode-monitor-$U'"
 check "uninstall did not prompt (non-interactive)" bash -c "! grep -qi 'type remove' '$W/o.txt'"
 

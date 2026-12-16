@@ -24,4 +24,9 @@ echo "Removing service unit..."
 $SUDO rm -f "$SYSTEMD_DIR/$SERVICE_NAME"
 $SUDO systemctl daemon-reload
 rm -f "$USER_MARKER"
+UI_LINK="$OWNER_HOME/opencreator-ui/opencreator-inject.js"
+if [ -L "$UI_LINK" ] && [ "$(readlink "$UI_LINK")" = "$APP_DIR/integration/opencreator-inject.js" ]; then
+    rm -f "$UI_LINK"
+    echo "Removed link: $UI_LINK (the nginx configuration is left as it is)"
+fi
 echo "Plugin files removed. config.json, printer data and sudoers rules were preserved."
