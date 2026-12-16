@@ -387,7 +387,7 @@ body {
 }
 
 /* Plugin cards, same shape as OpenCreator Commander  */
-#oc-community-projects { display: block !important; }
+#oc-plugins { display: block !important; }
 .oc-pl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0 14px; }
 .oc-pl-button { padding: 9px 14px; border: 1px solid #2d3745; border-radius: 6px; background: #1f2733; color: #e5e7eb; font: inherit; cursor: pointer; }
 .oc-pl-button.primary { background: #3487e8; border-color: #3487e8; color: #fff; }
@@ -494,3 +494,20 @@ a.oc-pl-button { display: inline-block; text-decoration: none; }
 @media (max-width: 799px) { .oc-info-card { grid-template-columns: minmax(0, 1fr); } }
 .oc-info-card .oc-value { white-space: nowrap; overflow-wrap: normal; }
 .oc-info-card .oc-sbc-hostname { font-weight: 400; }
+
+/* plugins: key ones (plugin manager, tunneled mDNS) stand out */
+.oc-pl-card.oc-pl-key { border-color: #3487e8; box-shadow: 0 0 0 1px #3487e8 inset; }
+.oc-pl-card.oc-pl-key h4 { font-weight: 800; }
+.oc-pl-intro { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 12px; }
+.oc-pl-owner { margin: 0; color: #e5e7eb; font-weight: 600; }
+.oc-pl-owner a { color: #60a5fa; }
+.oc-pl-install { display: flex; gap: 8px; flex-wrap: wrap; }
+.oc-pl-install input { flex: 1 1 320px; }
+.oc-modal-user { color: #94a3b8; }
+
+/* job terminal */
+.oc-modal-box.oc-term-box { width: min(980px, 96vw); }
+.oc-term { min-height: 300px; max-height: 55vh; font-family: ui-monospace, Consolas, monospace; }
+.oc-term-input { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.oc-term-input input[type=text], .oc-term-input input[type=password] { flex: 1 1 300px; font-family: ui-monospace, Consolas, monospace; }
+.oc-term-hide { color: #94a3b8; font-size: 13px; white-space: nowrap; }

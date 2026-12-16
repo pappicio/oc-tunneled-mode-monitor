@@ -10,9 +10,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import URLError, HTTPError
 from urllib.parse import quote, unquote, urlsplit, parse_qs
-from custom_projects import (collect_custom_projects, discover_local_plugin_links,
-                             update_project, check_password, start_install,
-                             install_status)
+from plugins import (collect_plugins, discover_local_plugin_links, check_password,
+                     start_job, job_status, job_input)
 from urllib.request import urlopen
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -133,25 +132,6 @@ def refresh_plugin_links():
     except Exception as exc:
         logging.warning("Local installed plugin discovery failed: %s", exc)
 
-    # Add projects discovered from local oc_tunneled_component manifests.
-    try:
-        local_data = collect_custom_projects(force=True)
-        projects = local_data.get("projects", []) if isinstance(local_data, dict) else []
-
-        for project in projects:
-            if not isinstance(project, dict) or not project.get("open_link"):
-                continue
-
-            key = str(project.get("id") or project.get("open_link"))
-            merged[key] = {
-                "id": project.get("id"),
-                "name": project.get("name"),
-                "open_link": project.get("open_link"),
-                "source": "local",
-            }
-
-    except Exception as exc:
-        logging.warning("Local plugin links discovery failed: %s", exc)
 
     PLUGIN_LINKS_CACHE = {"plugins": list(merged.values())}
 
@@ -161,7 +141,7 @@ def plugin_links_loop():
 
     # One GitHub check after startup. Further checks are user-triggered.
     try:
-        collect_custom_projects(force=True, check_remote=True)
+        collect_plugins(force=True, remote=True)
     except Exception as exc:
         logging.warning("Initial GitHub check failed: %s", exc)
 
@@ -330,16 +310,17 @@ def collect_synchronization():
     }
 
 
-def read_password(handler):
+def read_body(handler):
     # A function, not a method: the monitor calls DashboardHandler.do_POST
     # with its own handler class.
     try:
         length = int(handler.headers.get("Content-Length", "0"))
         if not 0 < length <= 4096:
-            return None
-        return json.loads(handler.rfile.read(length).decode("utf-8")).get("password")
+            return {}
+        data = json.loads(handler.rfile.read(length).decode("utf-8"))
+        return data if isinstance(data, dict) else {}
     except (ValueError, AttributeError, OSError):
-        return None
+        return {}
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
@@ -365,23 +346,17 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.end_headers()
             return
 
-        if path == "/api/custom-projects/install-status":
+        if path == "/api/sbc-plugins/job-status":
             job = parse_qs(parsed_url.query).get("job", [""])[0]
-            self.send_data(
-                200,
-                json.dumps(install_status(job), ensure_ascii=False),
-                "application/json; charset=utf-8",
-            )
+            self.send_data(200, json.dumps(job_status(job), ensure_ascii=False),
+                           "application/json; charset=utf-8")
             return
 
-        if path == "/api/custom-projects":
-            force = parse_qs(parsed_url.query).get("refresh", ["0"])[0] == "1"
-            data = collect_custom_projects(force=force, check_remote=force)
-            self.send_data(
-                200,
-                json.dumps(data, ensure_ascii=False),
-                "application/json; charset=utf-8",
-            )
+        if path == "/api/sbc-plugins":
+            refresh = parse_qs(parsed_url.query).get("refresh", ["0"])[0] == "1"
+            data = collect_plugins(force=refresh, remote=refresh)
+            self.send_data(200, json.dumps(data, ensure_ascii=False),
+                           "application/json; charset=utf-8")
             return
 
         if path == "/api/plugin-links":
@@ -445,32 +420,40 @@ class DashboardHandler(BaseHTTPRequestHandler):
             "zoffset",
         }
         sync_prefix = "/api/synchronization/"
-        update_prefix = "/api/custom-projects/update/"
+        plugins_prefix = "/api/sbc-plugins/"
 
-        install_prefix = "/api/custom-projects/install/"
+        if path == "/api/sbc-plugins/job-input":
+            body = read_body(self)
+            if self.headers.get("X-OC-Update") != "1":
+                result = {"success": False, "error": "Forbidden"}
+            else:
+                result = job_input(body.get("job"), body.get("text"))
+            self.send_data(200, json.dumps(result, ensure_ascii=False),
+                           "application/json; charset=utf-8")
+            return
 
-        if path.startswith((update_prefix, install_prefix)):
+        if path.startswith(plugins_prefix) and path != "/api/sbc-plugins/job-status":
+            # /api/sbc-plugins/<action>[/<plugin id>]
+            parts = path[len(plugins_prefix):].split("/", 1)
+            action, target = parts[0], (parts[1] if len(parts) > 1 else "")
             force = parse_qs(urlsplit(self.path).query).get("force", ["0"])[0] == "1"
-            password = read_password(self)
+            body = read_body(self)
+            password = body.get("password")
             # The custom header blocks requests forged by other web pages.
             if self.headers.get("X-OC-Update") != "1":
-                error = "Forbidden"
+                result = {"success": False, "error": "Forbidden"}
+            elif action not in ("pm-install", "pm-update", "update", "force-update", "install-url"):
+                result = {"success": False, "error": "Unknown action"}
             else:
                 error = check_password(password)
-            if error:
-                result = {"success": False, "error": error}
-            elif path.startswith(update_prefix):
-                result = update_project(path[len(update_prefix):], force=force)
-            else:
-                result = start_install(path[len(install_prefix):], password, force=force)
-            self.send_data(
-                200,
-                json.dumps(result, ensure_ascii=False),
-                "application/json; charset=utf-8",
-            )
-            if result.get("restart"):
-                # systemd (Restart=always) starts the new version.
-                threading.Timer(1, os._exit, args=(0,)).start()
+                if error:
+                    result = {"success": False, "error": error}
+                else:
+                    if action == "install-url":
+                        target = body.get("url", "")
+                    result = start_job(action, target, password, force=force)
+            self.send_data(200, json.dumps(result, ensure_ascii=False),
+                           "application/json; charset=utf-8")
             return
 
         if path == "/api/go-soc":
