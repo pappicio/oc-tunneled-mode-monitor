@@ -1,0 +1,540 @@
+#!/usr/bin/env python3
+"""OpenCreator plugins installed on the SBC (oc-plugin, ~/printer_data/plugins) and the
+OC plugin manager for SBC itself, for the Dashboard: list, GitHub check, update, install.
+
+Actions that may use sudo run as a separate systemd unit (it survives when oc-plugin
+restarts this monitor) with the user's password, which stays in a RAM file only while
+the job runs.
+"""
+import json
+import os
+import pwd
+import re
+import secrets
+import shlex
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote, urlparse
+from urllib.request import Request, urlopen
+
+PLUGINS_DIR = Path(os.environ.get("OC_PLUGINS_DIR") or Path.home() / "printer_data" / "plugins")
+MANIFEST = "opencreator-plugin.json"
+PM_ID = "oc-plugin-manager-for-SBC"
+PM_NAME = "OC plugin manager for SBC"
+PM_URL = "https://github.com/pappicio/oc-plugin-manager-for-SBC-"
+PM_DIR = Path.home() / "oc-plugin-manager-for-SBC"
+PM_APP = Path.home() / "oc-plugin-manager"
+MDNS_ID = "oc-tunneled-mdns"
+OWNER_URL = "https://github.com/pappicio?tab=repositories"
+CACHE_SECONDS = 600
+REMOTE_KEYS = ("no_repo", "remote_reachable", "remote_commit", "remote_message", "remote_version",
+               "updates_available", "local_ahead", "comparison_status", "error")
+
+_lock = threading.Lock()
+_job_lock = threading.Lock()
+_cache = {"time": 0, "plugins": None}
+
+
+# ---- git / GitHub ----------------------------------------------------------------
+
+def git(path, *args, timeout=5):
+    try:
+        r = subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True,
+                           timeout=timeout, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+        return r.stdout.strip() if r.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def github_repository(url):
+    """(owner, repo) of a github.com URL (https or git@), else None."""
+    if not isinstance(url, str):
+        return None
+    m = re.match(r"^git@github\.com:([^/]+)/(.+?)(\.git)?/?$", url.strip())
+    if m:
+        return m.group(1), m.group(2)
+    try:
+        parsed = urlparse(url.strip())
+        if parsed.hostname not in ("github.com", "www.github.com"):
+            return None
+        parts = parsed.path.strip("/").removesuffix(".git").split("/")
+        return (parts[0], parts[1]) if len(parts) == 2 and all(parts) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def github_api(path):
+    req = Request("https://api.github.com" + path,
+                  headers={"Accept": "application/vnd.github+json", "User-Agent": "OpenCreator-Dashboard"})
+    with urlopen(req, timeout=8) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def remote_manifest_version(owner, repo, branch=None):
+    for ref in ([branch] if branch else []) + ["main", "master"]:
+        try:
+            req = Request("https://raw.githubusercontent.com/%s/%s/%s/%s" % (quote(owner), quote(repo), quote(ref), MANIFEST),
+                          headers={"User-Agent": "OpenCreator-Dashboard"})
+            with urlopen(req, timeout=8) as r:
+                return json.loads(r.read().decode("utf-8")).get("version")
+        except (HTTPError, URLError, TimeoutError, OSError, ValueError, AttributeError):
+            continue
+    return None
+
+
+def check_github(owner, repo, branch, local_commit):
+    base = "/repos/%s/%s" % (quote(owner), quote(repo))
+    try:
+        remote = github_api("%s/commits/%s" % (base, quote(branch, safe="")))
+        out = {"remote_reachable": True, "remote_commit": remote["sha"],
+               "remote_message": remote.get("commit", {}).get("message", "").splitlines()[0] if remote.get("commit") else "",
+               "updates_available": 0, "local_ahead": 0, "error": None}
+        if remote["sha"] != local_commit:
+            cmp = github_api("%s/compare/%s...%s" % (base, local_commit, remote["sha"]))
+            out["updates_available"] = cmp.get("ahead_by", 0)
+            out["local_ahead"] = cmp.get("behind_by", 0)
+            out["comparison_status"] = cmp.get("status")
+        return out
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError, KeyError, IndexError) as exc:
+        return {"remote_reachable": False, "remote_commit": None, "updates_available": None,
+                "local_ahead": None, "error": str(exc)}
+
+
+def check_version(owner, repo, local_version, branch=None):
+    """For a plugin folder that is not a git checkout: compare manifest versions."""
+    remote = remote_manifest_version(owner, repo, branch)
+    if remote is None:
+        return {"remote_reachable": False, "updates_available": None, "error": "manifest not found on GitHub"}
+    newer = version_tuple(remote) > version_tuple(local_version or "0")
+    return {"remote_reachable": True, "remote_version": remote, "updates_available": 1 if newer else 0,
+            "local_ahead": 0, "error": None}
+
+
+def version_tuple(v):
+    return tuple(int(x) if x.isdigit() else 0 for x in re.split(r"[.\-+]", str(v)))
+
+
+# ---- discovery -----------------------------------------------------------------------
+
+def oc_plugin_bin():
+    for p in (shutil.which("oc-plugin"), "/usr/local/bin/oc-plugin", str(PM_APP / "oc-plugin")):
+        if p and os.access(p, os.X_OK):
+            return p
+    return None
+
+
+def open_link(manifest):
+    link = manifest.get("open_link") if isinstance(manifest, dict) else None
+    if isinstance(link, str) and re.fullmatch(r"https?://[^\s<>\"']+", link.strip()):
+        return link.strip()
+    return None
+
+
+def git_item(folder):
+    """git state of a folder, or None if it is not the top of a git checkout."""
+    top = git(folder, "rev-parse", "--show-toplevel")
+    if not top or Path(top).resolve() != Path(folder).resolve():
+        return None
+    return {
+        "origin": git(folder, "remote", "get-url", "origin"),
+        "branch": git(folder, "branch", "--show-current"),
+        "local_commit": git(folder, "rev-parse", "HEAD"),
+        "dirty": bool(git(folder, "status", "--porcelain", "--untracked-files=no")),
+    }
+
+
+def pm_item():
+    installed = oc_plugin_bin() is not None
+    item = {"id": PM_ID, "name": PM_NAME, "kind": "manager", "highlight": True, "installed": installed,
+            "description": "oc-plugin on the SBC: installs, updates and starts the OpenCreator plugins in tunneled mode.",
+            "author": "pappicio", "repository": PM_URL, "version": None, "path": str(PM_DIR),
+            "open_link": None, "branch": None, "local_commit": None, "dirty": False, "git": False}
+    for k in REMOTE_KEYS:
+        item.setdefault(k, None)
+    g = git_item(PM_DIR) if PM_DIR.is_dir() else None
+    if g:
+        item.update(g, git=True, repository=g["origin"] or PM_URL)
+    return item
+
+
+def _state_json():
+    try:
+        return json.loads((PLUGINS_DIR / "state.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def item_status(pid, name):
+    """running / crashing / stopped for one startup item, as oc-plugin runs it:
+    pid file in .run, the runner's marker in /proc, and the last '===' line of its log
+    (the runner stays alive while a crashing service is restarted every few seconds)."""
+    proc = None
+    try:
+        proc = int((PLUGINS_DIR / ".run" / ("%s.%s.pid" % (pid, name))).read_text().strip())
+        with open("/proc/%d/cmdline" % proc, "rb") as f:
+            if ("oc-plugin:%s:%s" % (pid, name)).encode() not in f.read():
+                proc = None
+    except (OSError, ValueError):
+        proc = None
+    if proc is None:
+        return "stopped", ""
+    last = ""
+    try:
+        with open(PLUGINS_DIR / ".logs" / ("oc-plugin-%s-%s.log" % (pid, name)), "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 8192))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+        marks = [l for l in lines if l.startswith("=== ")]
+        last = marks[-1] if marks else ""
+        if "exited" in last:
+            err = [l for l in lines if l.strip() and not l.startswith("=== ")]
+            return "crashing", err[-1][-200:] if err else last
+    except OSError:
+        pass
+    return "running", ""
+
+
+def refresh_services(items):
+    """Service state changes from second to second, so it is read fresh on every call, cache or not."""
+    disabled_ids = set(_state_json().get("disabled", []))
+    for it in items:
+        names = it.get("service_names") or []
+        dis = it.get("id") in disabled_ids
+        it["disabled"] = dis
+        it["services"] = [dict(zip(("name", "state", "detail"), (n,) + (("disabled", "") if dis else item_status(it["id"], n))))
+                          for n in names]
+    return items
+
+
+def plugin_items():
+    items = []
+    if not PLUGINS_DIR.is_dir():
+        return items
+    for folder in sorted(PLUGINS_DIR.iterdir(), key=lambda p: p.name.lower()):
+        if folder.name.startswith(".") or not (folder / MANIFEST).is_file():
+            continue
+        try:
+            m = json.loads((folder / MANIFEST).read_text(encoding="utf-8"))
+            if not isinstance(m, dict):
+                continue
+        except (OSError, ValueError):
+            continue
+        pid = m.get("id") if isinstance(m.get("id"), str) and m.get("id") else folder.name
+        item = {"id": pid, "name": m.get("name") or pid, "kind": "plugin", "installed": True,
+                "highlight": pid == MDNS_ID, "description": m.get("description", ""),
+                "author": m.get("author", ""), "version": m.get("version"), "path": str(folder),
+                "open_link": open_link(m), "repository": m.get("repo") or m.get("homepage"),
+                "branch": None, "local_commit": None, "dirty": False, "git": False}
+        for k in REMOTE_KEYS:
+            item.setdefault(k, None)
+        g = git_item(folder)
+        if g:
+            item.update(g, git=True)
+            if g["origin"]:
+                item["repository"] = g["origin"]
+        item["service_names"] = [st["name"] for st in (m.get("startup") if isinstance(m.get("startup"), list) else [])
+                                 if isinstance(st, dict) and isinstance(st.get("name"), str)
+                                 and st.get("type", "service") == "service"]   # "once" items exit by design
+        items.append(item)
+    order = {MDNS_ID: 0}
+    items.sort(key=lambda p: (order.get(p["id"], 1), str(p["name"]).lower()))
+    return items
+
+
+def check_remote(item):
+    repo = github_repository(item.get("repository") or "")
+    if not repo:
+        item.update(remote_reachable=None, no_repo=True, error=None)
+        return
+    if item["git"] and item.get("branch") and item.get("local_commit"):
+        item.update(check_github(repo[0], repo[1], item["branch"], item["local_commit"]))
+    elif item["kind"] == "plugin":
+        item.update(check_version(repo[0], repo[1], item.get("version")))
+    else:   # manager installed without its git folder: offer a reinstall
+        item.update(remote_reachable=True, updates_available=None, error=None)
+
+
+def collect_plugins(force=False, remote=False):
+    now = time.time()
+    with _lock:
+        if not force and not remote and _cache["plugins"] is not None and now - _cache["time"] < CACHE_SECONDS:
+            return {"plugins": refresh_services(_cache["plugins"]), "cached": True, "user": current_user(), "owner_url": OWNER_URL,
+                    "oc_plugin": oc_plugin_bin() is not None}
+        previous = {p["id"]: p for p in (_cache["plugins"] or [])}
+        items = [pm_item()] + plugin_items()
+        for it in items:
+            if remote:
+                check_remote(it)
+            else:
+                old = previous.get(it["id"], {})
+                if old.get("local_commit") == it.get("local_commit") and old.get("version") == it.get("version"):
+                    for k in REMOTE_KEYS:
+                        if k in old:
+                            it[k] = old[k]
+        refresh_services(items)
+        _cache.update(time=now, plugins=items)
+        return {"plugins": items, "cached": False, "user": current_user(), "owner_url": OWNER_URL,
+                "oc_plugin": oc_plugin_bin() is not None}
+
+
+def discover_local_plugin_links(root=None):
+    """open_link of every plugin in ~/printer_data/plugins (for the link bar)."""
+    root = Path(root) if root is not None else PLUGINS_DIR
+    if not root.is_dir():
+        return []
+    manifests = []
+    if (root / MANIFEST).is_file():
+        manifests.append(root / MANIFEST)
+    try:
+        manifests.extend(f / MANIFEST for f in sorted(root.iterdir(), key=lambda p: p.name.lower())
+                         if f.is_dir() and not f.name.startswith(".") and (f / MANIFEST).is_file())
+    except OSError:
+        return []
+    links, seen = [], set()
+    for path in manifests:
+        try:
+            m = json.loads(path.read_text(encoding="utf-8"))
+            link = open_link(m)
+            if not link:
+                continue
+            pid = m.get("id") if isinstance(m.get("id"), str) and m.get("id").strip() else path.parent.name
+            name = m.get("name") if isinstance(m.get("name"), str) and m.get("name").strip() else pid
+            if pid.strip() in seen:
+                continue
+            seen.add(pid.strip())
+            links.append({"id": pid.strip(), "name": name.strip(), "open_link": link, "source": "local"})
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+    return links
+
+
+# ---- password ------------------------------------------------------------------------
+
+UNIX_CHKPWD = next((p for p in ("/usr/sbin/unix_chkpwd", "/sbin/unix_chkpwd") if os.path.exists(p)), None)
+_auth_lock = threading.Lock()
+_failures = []
+
+
+def current_user():
+    return pwd.getpwuid(os.getuid()).pw_name
+
+
+def check_password(password):
+    """None if it is the password of the user running the monitor, else the error."""
+    if not isinstance(password, str) or not password or "\n" in password or "\0" in password:
+        return "Password required"
+    if UNIX_CHKPWD is None:
+        return "Cannot verify passwords on this system (unix_chkpwd missing)"
+    with _auth_lock:
+        now = time.time()
+        _failures[:] = [t for t in _failures if now - t < 60]
+        if len(_failures) >= 5:
+            return "Too many wrong passwords: wait one minute"
+        try:
+            # unix_chkpwd, not sudo: with NOPASSWD sudo would accept any password.
+            r = subprocess.run([UNIX_CHKPWD, current_user(), "nullok"], input=password.encode("utf-8") + b"\0",
+                               capture_output=True, timeout=15)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return "Password check failed: %s" % exc
+        if r.returncode != 0:
+            _failures.append(now)
+            time.sleep(1)
+            return "Wrong password for user %s" % current_user()
+    return None
+
+
+# ---- jobs (install / update) -------------------------------------------------------------
+
+JOB_UNIT = "oc-plugin-job"
+JOB_DIR = Path.home() / ".cache" / JOB_UNIT
+RAM_DIR = "/dev/shm"
+
+
+def moonraker_get(path):
+    with urlopen("http://127.0.0.1:7125" + path, timeout=5) as r:
+        return json.loads(r.read().decode("utf-8"))["result"]
+
+
+def print_state():
+    try:
+        if moonraker_get("/server/info").get("klippy_state") != "ready":
+            return "idle"
+        st = moonraker_get("/printer/objects/query?print_stats")["status"]["print_stats"]["state"]
+        return "busy" if st in ("printing", "paused") else "idle"
+    except (OSError, ValueError, KeyError, TypeError):
+        return "unknown"
+
+
+def job_running():
+    try:
+        return subprocess.run(["systemctl", "is-active", JOB_UNIT + ".service"], capture_output=True,
+                              text=True, timeout=10).stdout.strip() in ("active", "activating", "deactivating")
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+URL_RE = re.compile(r"^https://[A-Za-z0-9.-]+/[A-Za-z0-9._~/-]+$")
+
+
+def job_script(action, target):
+    """Shell commands of a job, or (None, error)."""
+    q = shlex.quote
+    ocp = "oc-plugin"
+    if action in ("pm-install", "pm-update"):
+        d = q(str(PM_DIR))
+        return ("set -e\n"
+                "if [ -d %(d)s/.git ]; then\n"
+                "  echo '>>> git pull'; git -C %(d)s pull --ff-only\n"
+                "else\n"
+                "  if [ -e %(d)s ]; then mv %(d)s %(d)s.old-$(date +%%Y%%m%%d-%%H%%M%%S); fi\n"
+                "  echo '>>> git clone %(url)s'; git clone %(url)s %(d)s\n"
+                "fi\n"
+                "echo '>>> install.sh'; sh %(d)s/install.sh\n") % {"d": d, "url": q(PM_URL)}, None
+    if oc_plugin_bin() is None:
+        return None, "oc-plugin is not installed: install the OC plugin manager for SBC first"
+    if action == "install-url":
+        if not isinstance(target, str) or not URL_RE.match(target.strip()) or ".." in target:
+            return None, "Use a git URL like https://github.com/user/plugin"
+        return "set -e\necho '>>> oc-plugin install %s'\n%s install %s\n" % (target.strip(), ocp, q(target.strip())), None
+    plugin = next((p for p in collect_plugins()["plugins"] if p["kind"] == "plugin" and p["id"] == target), None)
+    if plugin is None:
+        return None, "Unknown plugin"
+    if action == "update":
+        return "set -e\necho '>>> oc-plugin update %s'\n%s update %s\n" % (plugin["id"], ocp, q(plugin["id"])), None
+    if action == "force-update":
+        return ("set -e\necho '>>> discarding local changes in %(p)s'\n"
+                "git -C %(path)s checkout -- .\n"
+                "echo '>>> oc-plugin update %(p)s'\n%(ocp)s update %(id)s\n") % {
+                    "p": plugin["id"], "path": q(plugin["path"]), "ocp": ocp, "id": q(plugin["id"])}, None
+    return None, "Unknown action"
+
+
+def start_job(action, target, password, force=False):
+    """Run an action in its own systemd unit, as the monitor's user, with sudo through askpass."""
+    if not _job_lock.acquire(blocking=False):
+        return {"success": False, "error": "Another operation is running"}
+    secret = None
+    try:
+        if job_running():
+            return {"success": False, "error": "An operation is already running"}
+        script, err = job_script(action, target)
+        if err:
+            return {"success": False, "error": err}
+        state = print_state()
+        if state == "busy":
+            return {"success": False, "error": "Print in progress or paused: blocked (Klipper/Moonraker may restart)"}
+        if state == "unknown" and not force:
+            return {"success": False, "need_force": True, "error": "Cannot read the print state"}
+
+        JOB_DIR.mkdir(parents=True, exist_ok=True)
+        os.chmod(JOB_DIR, 0o700)
+        log_file, rc_file = JOB_DIR / "job.log", JOB_DIR / "job.rc"
+        for old in (log_file, rc_file):
+            if old.exists():
+                old.unlink()
+        handle, secret = tempfile.mkstemp(prefix="oc-", dir=RAM_DIR)
+        with os.fdopen(handle, "w") as f:
+            f.write(password + "\n")
+        askpass = JOB_DIR / "askpass.sh"
+        askpass.write_text("#!/bin/sh\ncat %s\n" % shlex.quote(secret))
+        os.chmod(askpass, 0o700)
+        (JOB_DIR / "commands.sh").write_text(
+            # sudo once with the Dashboard password: the other sudo calls in this
+            # terminal reuse it; questions of the scripts are answered in the terminal
+            "sudo -A -v 2>/dev/null || true\n" + script)
+        fifo = JOB_DIR / "input"
+        if fifo.exists():
+            fifo.unlink()
+        os.mkfifo(fifo, 0o600)
+        runner = JOB_DIR / "run.sh"
+        runner.write_text(make_runner(secret, askpass, JOB_DIR / "commands.sh", fifo, log_file, rc_file))
+        job = secrets.token_hex(16)
+        (JOB_DIR / "job").write_text(job)
+        user = pwd.getpwuid(os.getuid())
+        started = subprocess.run(
+            ["sudo", "-k", "-S", "-p", "", "systemd-run", "--unit=" + JOB_UNIT, "--collect",
+             "--uid=%d" % user.pw_uid, "--gid=%d" % user.pw_gid,
+             "--setenv=HOME=" + user.pw_dir, "--setenv=USER=" + user.pw_name,
+             "--property=RuntimeMaxSec=900", "/bin/sh", str(runner)],
+            input=password + "\n", capture_output=True, text=True, timeout=30)
+        if started.returncode != 0:
+            return {"success": False, "error": "Cannot start (is %s allowed to use sudo?): %s"
+                    % (user.pw_name, started.stderr.strip()[-500:])}
+        secret = None      # run.sh removes it
+        with _lock:
+            _cache["plugins"] = None
+        return {"success": True, "job": job}
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {"success": False, "error": str(exc)}
+    finally:
+        if secret and os.path.exists(secret):
+            os.unlink(secret)
+        _job_lock.release()
+
+
+SCRIPT_BIN = next((p for p in ("/usr/bin/script", "/bin/script") if os.path.exists(p)), None)
+
+
+def make_runner(secret, askpass, commands, fifo, log_file, rc_file):
+    """Shell of a job: the commands run in a pseudo-terminal (util-linux script), so
+    install scripts can ask questions and ssh/sudo prompts work; the Dashboard types the
+    answers into the FIFO. Without script(1), the commands run without a terminal."""
+    q = lambda p: shlex.quote(str(p))
+    head = ("#!/bin/sh\n"
+            "trap 'rm -f %s' EXIT\n"
+            "trap 'exit 1' HUP INT TERM\n"
+            # without a terminal sudo uses SUDO_ASKPASS only if DISPLAY is set
+            "export SUDO_ASKPASS=%s\n"
+            "export DISPLAY=\"${DISPLAY:-:0}\"\n"
+            "export PATH=\"/usr/local/bin:$PATH\" TERM=dumb\n"
+            "cd \"$HOME\" || exit 1\n") % (q(secret), q(askpass))
+    if SCRIPT_BIN:
+        # stdin opened read-write: the FIFO never reaches EOF while the job runs
+        body = "%s -qfec %s /dev/null <>%s >%s 2>&1\n" % (
+            SCRIPT_BIN, q("/bin/sh " + str(commands)), q(fifo), q(log_file))
+    else:
+        body = "/bin/sh %s </dev/null >%s 2>&1\n" % (q(commands), q(log_file))
+    return head + body + "echo $? >%s\n" % q(rc_file)
+
+
+def job_input(job, text):
+    """Types a line (or Ctrl+C) into the terminal of the running job."""
+    try:
+        if not job or not secrets.compare_digest(job, (JOB_DIR / "job").read_text()):
+            return {"success": False, "error": "Unknown job"}
+        if not isinstance(text, str) or len(text) > 1000 or "\0" in text:
+            return {"success": False, "error": "Invalid input"}
+        fifo = JOB_DIR / "input"
+        fd = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
+        try:
+            os.write(fd, (text if text == "\x03" else text + "\n").encode("utf-8"))
+        finally:
+            os.close(fd)
+        return {"success": True}
+    except (OSError, TypeError, ValueError) as exc:
+        return {"success": False, "error": "The job is not waiting for input (%s)" % exc}
+
+
+def job_status(job):
+    """Log and result of the last job, only for who started it."""
+    try:
+        if not job or not secrets.compare_digest(job, (JOB_DIR / "job").read_text()):
+            return {"success": False, "error": "Unknown job"}
+        log_file, rc_file = JOB_DIR / "job.log", JOB_DIR / "job.rc"
+        running = not rc_file.exists() and job_running()
+        text = log_file.read_bytes()[-40000:].decode("utf-8", "replace") if log_file.exists() else ""
+        code = None
+        if rc_file.exists():
+            v = rc_file.read_text().strip()
+            code = int(v) if v.isdigit() else None
+        if not running:
+            with _lock:
+                _cache["plugins"] = None
+        return {"success": True, "running": running, "exit_code": code, "log": text, "terminal": bool(SCRIPT_BIN)}
+    except (OSError, TypeError, ValueError) as exc:
+        return {"success": False, "error": str(exc)}

@@ -3,13 +3,12 @@
     window.openCreatorDashboardLoaded = true;
 
     const API = new URL("/api/dashboard", document.currentScript.src).href;
-    const PROJECTS_API = new URL("/api/custom-projects", document.currentScript.src).href;
+    const PLUGINS_API = new URL("/api/sbc-plugins", document.currentScript.src).href;
     const LINKS_API = new URL("/api/plugin-links", document.currentScript.src).href;
     let pluginLinks = [];
     const SYNC_API = new URL("/api/synchronization", document.currentScript.src).href;
     let panel;
     let refreshTimer;
-    const forceUpdateProjects = new Set();
 
     const el = (tag, cls, value) => {
         const node = document.createElement(tag);
@@ -111,17 +110,21 @@
         parent.appendChild(bar);
     }
 
+    const isUpToDate = p => p.installed && p.remote_reachable && !p.dirty && !(p.updates_available > 0);
     const FILTERS = [
         ["all", "All", () => true],
-        ["ok", "Up to date", p => p.remote_reachable && !p.dirty && !(p.updates_available > 0)],
-        ["upd", "To update", p => p.updates_available > 0],
+        ["ok", "Up to date", isUpToDate],
+        ["upd", "To update", p => p.updates_available > 0 || !p.installed],
         ["dirty", "Local changes", p => p.dirty],
-        ["off", "Unreachable", p => !p.remote_reachable]
+        ["off", "Unreachable", p => p.installed && !p.no_repo && p.remote_reachable === false],
+        ["down", "Stopped", p => (p.services || []).some(x => x.state !== "running")]
     ];
-    let projectData = null;
-    let projectFilter = "all";
-    let projectBusy = false;
-    let projectMessage = "";
+    let pluginData = null;
+    let pluginFilter = "all";
+    let pluginBusy = false;
+    let pluginMessage = "";
+    let urlDraft = "";          // the URL being typed survives the 5 s refresh
+    let urlCaret = null;        // caret of the URL box when the page is redrawn
 
     const button = (label, cls, action) => {
         const node = el("button", cls, label);
@@ -141,257 +144,323 @@
 
     // Resolves with the password, or null if cancelled.
     function askPassword(title, text) {
+        const user = pluginData?.user || "pi";
         return new Promise(resolve => {
             const { back, box } = modal(title);
             const form = el("form", "oc-modal-form");
             form.appendChild(el("p", "", text));
             const input = el("input", "oc-modal-input");
             input.type = "password";
-            input.placeholder = "sudo password of the SBC (Raspberry) user";
+            input.placeholder = `password of user "${user}" on the SBC (sudo)`;
             input.autocomplete = "current-password";
             input.required = true;
+            form.appendChild(el("small", "oc-modal-user", `SBC user: ${user}`));
             form.appendChild(input);
-
-            const close = value => {
-                back.remove();
-                resolve(value);
-            };
+            const close = value => { back.remove(); resolve(value); };
             const actions = el("div", "oc-modal-actions");
             actions.appendChild(button("Cancel", "oc-pl-button", () => close(null)));
             const ok = el("button", "oc-pl-button primary", "Confirm");
             ok.type = "submit";
             actions.appendChild(ok);
             form.appendChild(actions);
-            form.addEventListener("submit", event => {
-                event.preventDefault();
-                close(input.value);
-            });
+            form.addEventListener("submit", event => { event.preventDefault(); close(input.value); });
             box.appendChild(form);
             input.focus();
         });
     }
 
-    async function postProject(url, password) {
-        const response = await fetch(url, {
+    async function postAction(path, body) {
+        const response = await fetch(`${PLUGINS_API}/${path}`, {
             method: "POST",
             headers: { "X-OC-Update": "1", "Content-Type": "application/json" },
-            body: JSON.stringify({ password })
+            body: JSON.stringify(body)
         });
         return response.json();
     }
 
     function setBusy(value, message) {
-        projectBusy = value;
-        projectMessage = message || "";
-        drawProjects();
+        pluginBusy = value;
+        pluginMessage = message || "";
+        drawPlugins();
     }
 
-    async function updateProject(project, force = false) {
-        const label = force ? "Force Update" : "Update";
-        const password = await askPassword(`${label} ${project.name}`, force
-            ? "This discards local tracked changes and local commits. Untracked files are preserved."
-            : "Update this project from GitHub?");
+    // Install / update: asks the password, runs a job on the SBC and shows its log.
+    async function runAction(title, question, path, body = {}) {
+        const password = await askPassword(title, question);
         if (password === null) return;
-
-        setBusy(true, `${label}: ${project.name}…`);
+        setBusy(true, `${title}…`);
         try {
-            const url = `${PROJECTS_API}/update/${encodeURIComponent(project.id)}${force ? "?force=1" : ""}`;
-            const result = await postProject(url, password);
-            if (!result.success) throw new Error(result.error || "Update failed");
-
-            if (result.restart_failed?.length) {
-                window.alert("Restart by hand: " + result.restart_failed.join(", "));
-            }
-            if (result.install_needed) {
-                window.alert(project.install
-                    ? "The install script changed: press Install."
-                    : "install.sh changed: run it by hand over SSH.");
-            }
-            setBusy(true, result.restart ? "Restarting…" : "Updated.");
-            window.setTimeout(() => window.location.reload(), result.restart ? 15000 : 1000);
-        } catch (error) {
-            window.alert(error.message);
-            setBusy(false);
-        }
-    }
-
-    async function installProject(project) {
-        const password = await askPassword(`Install ${project.name}`,
-            `Run ${project.install} from ${project.path}?` + (project.dirty
-                ? " WARNING: this folder has local changes."
-                : ""));
-        if (password === null) return;
-
-        setBusy(true, `Installing ${project.name}…`);
-        try {
-            const url = `${PROJECTS_API}/install/${encodeURIComponent(project.id)}`;
-            let result = await postProject(url, password);
+            let result = await postAction(path, { ...body, password });
             if (result.need_force) {
                 if (!window.confirm("The print state cannot be read.\nAre you sure the printer is not printing?")) {
                     setBusy(false);
                     return;
                 }
-                result = await postProject(url + "?force=1", password);
+                result = await postAction(path + (path.includes("?") ? "&" : "?") + "force=1", { ...body, password });
             }
-            if (!result.success) throw new Error(result.error || "Install failed");
-            showInstallLog(project, result.job);
+            if (!result.success) throw new Error(result.error || "Failed");
+            showJobLog(title, result.job);
         } catch (error) {
             window.alert(error.message);
             setBusy(false);
         }
     }
 
-    function showInstallLog(project, job) {
-        const { back, box } = modal(`Install ${project.name}`);
+    // terminal output: no carriage returns or colour codes
+    const cleanTerm = text => text
+        .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")
+        .replace(/\x1b\][^\x07]*\x07/g, "")
+        .replace(/\r+\n/g, "\n")
+        .replace(/[^\n]*\r(?!\n)/g, "");
+
+    // The job runs in a terminal on the SBC: its output shows here, answers are typed below.
+    function showJobLog(title, job) {
+        const { back, box } = modal(title);
+        box.classList.add("oc-term-box");
         const status = el("p", "", "Running…");
-        const output = el("pre", "", "");
-        let closed = false;
-        box.append(status, output, button("Close", "oc-pl-button", () => {
+        const output = el("pre", "oc-term", "");
+        const form = el("form", "oc-term-input");
+        const input = el("input", "oc-modal-input");
+        input.type = "text";
+        input.placeholder = "answer, then Enter (an empty Enter accepts the [default])";
+        input.autocomplete = "off";
+        const hide = el("label", "oc-term-hide");
+        const hideBox = el("input");
+        hideBox.type = "checkbox";
+        hideBox.addEventListener("change", () => { input.type = hideBox.checked ? "password" : "text"; input.focus(); });
+        hide.append(hideBox, document.createTextNode(" hide (password)"));
+        const send = el("button", "oc-pl-button primary", "Send");
+        send.type = "submit";
+        const ctrlc = button("Ctrl+C", "oc-pl-button danger", () => sendInput("\x03"));
+        form.append(input, hide, send, ctrlc);
+        let closed = false, running = true;
+        const closeBtn = button("Close", "oc-pl-button", () => {
+            if (running && !window.confirm("The job is still running on the SBC.\nClose this window anyway? (it keeps running)")) return;
             closed = true;
             back.remove();
             setBusy(false);
-        }));
+            checkPlugins(false);
+        });
+        box.append(status, output, form, closeBtn);
+
+        async function sendInput(text) {
+            try {
+                const response = await fetch(`${PLUGINS_API}/job-input`, {
+                    method: "POST",
+                    headers: { "X-OC-Update": "1", "Content-Type": "application/json" },
+                    body: JSON.stringify({ job, text })
+                });
+                const result = await response.json();
+                if (!result.success) status.textContent = result.error;
+            } catch (error) {
+                status.textContent = "Cannot send: " + error.message;
+            }
+        }
+        form.addEventListener("submit", event => {
+            event.preventDefault();
+            const text = input.value;
+            input.value = "";
+            // a typed password is never shown: the terminal does not echo it either
+            sendInput(text);
+            input.focus();
+        });
+        input.focus();
 
         const deadline = Date.now() + 16 * 60000;
         const poll = async () => {
             if (closed) return;
             try {
-                const response = await fetch(
-                    `${PROJECTS_API}/install-status?job=${encodeURIComponent(job)}`,
-                    { cache: "no-store" }
-                );
+                const response = await fetch(`${PLUGINS_API}/job-status?job=${encodeURIComponent(job)}`, { cache: "no-store" });
                 const result = await response.json();
                 if (!result.success) throw new Error(result.error);
-                output.textContent = result.log;
-                output.scrollTop = output.scrollHeight;
+                const atBottom = output.scrollHeight - output.scrollTop - output.clientHeight < 40;
+                output.textContent = cleanTerm(result.log);
+                if (atBottom) output.scrollTop = output.scrollHeight;
+                // a question waiting for an answer: the last line has no newline yet
+                const last = output.textContent.split("\n").pop();
+                if (/password|passphrase/i.test(last) && !hideBox.checked) { hideBox.checked = true; input.type = "password"; }
                 if (!result.running) {
-                    status.textContent = result.exit_code === 0
-                        ? "Completed."
-                        : `Failed (exit code ${result.exit_code ?? "unknown"}).`;
+                    running = false;
+                    form.remove();
+                    status.textContent = result.exit_code === 0 ? "Completed." : `Failed (exit code ${result.exit_code ?? "unknown"}).`;
                     status.className = result.exit_code === 0 ? "oc-good" : "oc-bad";
                     return;
                 }
-                status.textContent = "Running…";
+                status.textContent = /[:?\]]\s*$/.test(last) ? "Waiting for your answer…" : "Running…";
             } catch (_) {
-                // The monitor may be restarting itself: keep trying.
+                // oc-plugin may be restarting this monitor: keep trying.
                 status.textContent = "Waiting for the monitor…";
             }
-            if (Date.now() < deadline) window.setTimeout(poll, 2000);
+            if (Date.now() < deadline) window.setTimeout(poll, 1000);
         };
         poll();
     }
 
-    async function checkProjects() {
-        setBusy(true, "Checking GitHub…");
+    async function checkPlugins(remote = true) {
+        if (remote) setBusy(true, "Checking GitHub…");
         try {
-            const response = await fetch(PROJECTS_API + "?refresh=1", { cache: "no-store" });
+            const response = await fetch(PLUGINS_API + (remote ? "?refresh=1" : ""), { cache: "no-store" });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            projectData = await response.json();
+            pluginData = await response.json();
             setBusy(false);
         } catch (error) {
             setBusy(false, `GitHub check failed: ${error.message}`);
         }
     }
 
-    function projectCard(project) {
-        const card = el("article", "oc-pl-card");
-        card.appendChild(el("h4", "", project.name || project.id));
+    function pluginCard(p) {
+        const card = el("article", "oc-pl-card" + (p.highlight ? " oc-pl-key" : ""));
+        card.appendChild(el("h4", "", p.name || p.id));
 
         const badges = el("div", "oc-pl-badges");
-        const badge = (text, color) =>
-            badges.appendChild(el("span", `oc-pl-badge ${color}`, text));
-        if (!project.remote_reachable) badge("GitHub unavailable", "red");
-        else if (project.updates_available > 0) badge(`${project.updates_available} update(s)`, "orange");
+        const badge = (text, color) => badges.appendChild(el("span", `oc-pl-badge ${color}`, text));
+        if (!p.installed) badge("Not installed", "orange");
+        else if (p.no_repo) badge("No GitHub repo", "gray");
+        else if (p.remote_reachable === null || p.remote_reachable === undefined) badge("Not checked", "gray");
+        else if (!p.remote_reachable) badge("GitHub unavailable", "red");
+        else if (p.updates_available > 0) badge(p.git ? `${p.updates_available} update(s)` : `Update: ${p.remote_version}`, "orange");
+        else if (p.updates_available === null) badge("Installed", "green");
         else badge("Up to date", "green");
-        if (project.local_ahead > 0) badge(`${project.local_ahead} local commit(s)`, "blue");
-        if (project.dirty) badge("Local changes", "red");
+        if (p.local_ahead > 0) badge(`${p.local_ahead} local commit(s)`, "blue");
+        for (const sv of p.services || []) {
+            const label = { running: "Running", crashing: "Crashing", stopped: "Stopped", disabled: "Disabled" }[sv.state] || sv.state;
+            const b = badges.appendChild(el("span", `oc-pl-badge ${sv.state === "running" ? "green" : sv.state === "disabled" ? "gray" : "red"}`,
+                (p.services.length > 1 ? sv.name + ": " : "") + label));
+            if (sv.detail) b.title = sv.detail;
+        }
+        if (p.dirty) badge("Local changes", "red");
         card.appendChild(badges);
 
-        card.appendChild(el("p", "", project.description || ""));
-        if (project.components?.length) {
-            card.appendChild(el("small", "", project.components.join(" · ")));
-        }
+        card.appendChild(el("p", "", p.description || ""));
         card.appendChild(el("small", "", [
-            project.author && `By ${project.author}`,
-            project.branch,
-            `Local ${(project.local_commit || "unknown").slice(0, 7)}`,
-            `GitHub ${(project.remote_commit || "unavailable").slice(0, 7)}`
+            p.author && `By ${p.author}`,
+            p.version && `v${p.version}`,
+            p.branch,
+            p.git && `Local ${(p.local_commit || "?").slice(0, 7)}`,
+            p.git && `GitHub ${(p.remote_commit || "?").slice(0, 7)}`,
+            p.installed && !p.git && p.kind === "plugin" && "not a git checkout"
         ].filter(Boolean).join(" · ")));
-
-        if (/^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/.test(project.repository || "")) {
-            const link = el("a", "oc-project-link", project.repository);
-            link.href = project.repository;
+        const repo = (p.repository || "").replace(/\.git$/, "");
+        if (/^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/.test(repo)) {
+            const link = el("a", "oc-project-link", repo);
+            link.href = repo;
             link.target = "_blank";
             link.rel = "noopener noreferrer";
             card.appendChild(link);
         }
-        if (project.error) card.appendChild(el("p", "oc-project-warning", `GitHub: ${project.error}`));
+        if (p.error && p.installed) card.appendChild(el("p", "oc-project-warning", `GitHub: ${p.error}`));
+        for (const sv of p.services || []) if (sv.state === "crashing" && sv.detail)
+            card.appendChild(el("p", "oc-project-warning", `${sv.name}: ${sv.detail}`));
 
         const actions = el("div", "oc-pl-actions");
-        // "open_link" of the manifest: opens that address in a new tab
-        if (/^https?:\/\//i.test(project.open_link || "")) {
+        if (/^https?:\/\//i.test(p.open_link || "")) {
             const open = el("a", "oc-pl-button primary", "Open");
-            open.href = project.open_link;
+            open.href = p.open_link;
             open.target = "_blank";
             open.rel = "noopener noreferrer";
             actions.appendChild(open);
         }
         const add = (label, cls, action) => {
             const node = button(label, cls, action);
-            node.disabled = projectBusy;
+            node.disabled = pluginBusy;
             actions.appendChild(node);
         };
-        if (project.remote_reachable) {
-            if (project.updates_available > 0) {
-                add("Update", "oc-pl-button primary", () => updateProject(project));
+        if (p.kind === "manager") {
+            if (!p.installed) {
+                add("Install", "oc-pl-button primary", () => runAction(`Install ${p.name}`,
+                    `Clone ${p.repository} into ~/oc-plugin-manager-for-SBC and run its install.sh (it uses sudo).`, "pm-install"));
+            } else {
+                if (p.updates_available > 0) add("Update", "oc-pl-button primary", () => runAction(`Update ${p.name}`,
+                    "git pull, then install.sh again (it also downloads the latest oc_plugin.py).", "pm-update"));
+                add(p.git ? "Reinstall" : "Install from GitHub", "oc-pl-button", () => runAction(`Reinstall ${p.name}`,
+                    "Run install.sh again: downloads the latest oc_plugin.py and refreshes the boot service. Installed plugins are kept.", "pm-update"));
             }
-            if (project.updates_available > 0 || project.dirty || project.local_ahead > 0) {
-                add("Force Update", "oc-pl-button danger", () => updateProject(project, true));
-            }
+        } else if (p.installed && pluginData?.oc_plugin) {
+            if (p.updates_available > 0) add("Update", "oc-pl-button primary", () => runAction(`Update ${p.name}`,
+                `oc-plugin update ${p.id}`, "update/" + encodeURIComponent(p.id)));
+            if (p.git && p.dirty)
+                add("Force Update", "oc-pl-button danger", () => runAction(`Force update ${p.name}`,
+                    `Discards the local changes to the tracked files of ${p.id}, then oc-plugin update. Untracked files (settings, data) are kept.`,
+                    "force-update/" + encodeURIComponent(p.id)));
         }
-        // Install only when the project is not up to date: if it were not
-        // installed, it would not be on the dashboard at all.
-        const upToDate = project.remote_reachable && !project.dirty &&
-            !(project.updates_available > 0);
-        if (project.install && !upToDate) add("Install", "oc-pl-button", () => installProject(project));
         card.appendChild(actions);
         return card;
     }
 
-    function drawProjects() {
-        const block = document.getElementById("oc-community-projects");
+    function drawPlugins() {
+        const block = document.getElementById("oc-plugins");
         if (!block) return;
-        block.replaceChildren(el("h3", "", "Community Projects"));
+        const typing = document.activeElement && document.activeElement.id === "oc-pl-url"
+            ? document.activeElement.selectionStart : urlCaret;
+        urlCaret = null;
+        block.replaceChildren(el("h3", "", "Plugins"));
+
+        // where the plugins are, and install by URL
+        const intro = el("div", "oc-pl-intro");
+        const line = el("p", "oc-pl-owner");
+        line.appendChild(document.createTextNode("All pappicio tunneled plugins here: "));
+        const owner = el("a", "", pluginData?.owner_url || "https://github.com/pappicio?tab=repositories");
+        owner.href = pluginData?.owner_url || "https://github.com/pappicio?tab=repositories";
+        owner.target = "_blank";
+        owner.rel = "noopener noreferrer";
+        line.appendChild(owner);
+        intro.appendChild(line);
+        const form = el("form", "oc-pl-install");
+        const url = el("input", "oc-modal-input");
+        url.type = "url";
+        url.placeholder = "https://github.com/user/plugin";
+        url.required = true;
+        url.value = urlDraft;
+        url.id = "oc-pl-url";
+        url.addEventListener("input", () => { urlDraft = url.value; });
+        const go = el("button", "oc-pl-button primary", "Install");
+        go.type = "submit";
+        go.disabled = pluginBusy || !pluginData?.oc_plugin;
+        if (!pluginData?.oc_plugin) go.title = "Install the OC plugin manager for SBC first";
+        form.append(url, go);
+        form.addEventListener("submit", event => {
+            event.preventDefault();
+            const value = url.value.trim();
+            if (!/^https:\/\/[A-Za-z0-9.-]+\/[A-Za-z0-9._~\/-]+$/.test(value)) {
+                window.alert("Use a git URL like https://github.com/user/plugin");
+                return;
+            }
+            runAction("Install plugin", `oc-plugin install ${value}`, "install-url", { url: value })
+                .then(() => { urlDraft = ""; });
+        });
+        intro.appendChild(form);
+        block.appendChild(intro);
+        if (typing !== null) { url.focus(); url.setSelectionRange(typing, typing); }
 
         const bar = el("div", "oc-pl-bar");
-        const check = button("Check for updates", "oc-pl-button primary", checkProjects);
-        check.disabled = projectBusy;
-        bar.append(check, el("span", "oc-pl-message",
-            projectMessage || projectData?.error || ""));
+        const check = button("Check for updates", "oc-pl-button primary", () => checkPlugins(true));
+        check.disabled = pluginBusy;
+        bar.append(check, el("span", "oc-pl-message", pluginMessage || pluginData?.error || ""));
         block.appendChild(bar);
 
-        const projects = projectData?.projects || [];
+        const plugins = pluginData?.plugins || [];
         const tiles = el("div", "oc-pl-tiles");
         for (const [key, label, test] of FILTERS) {
-            const tile = button("", key === projectFilter ? "oc-pl-tile active" : "oc-pl-tile", () => {
-                projectFilter = key;
-                drawProjects();
+            const tile = button("", key === pluginFilter ? "oc-pl-tile active" : "oc-pl-tile", () => {
+                pluginFilter = key;
+                drawPlugins();
             });
-            tile.append(el("strong", "", String(projects.filter(test).length)), el("small", "", label));
+            tile.append(el("strong", "", String(plugins.filter(test).length)), el("small", "", label));
             tiles.appendChild(tile);
         }
         block.appendChild(tiles);
 
         const grid = el("div", "oc-pl-grid");
-        const test = FILTERS.find(item => item[0] === projectFilter)[2];
-        projects.filter(test).forEach(project => grid.appendChild(projectCard(project)));
+        const test = FILTERS.find(item => item[0] === pluginFilter)[2];
+        plugins.filter(test).forEach(p => grid.appendChild(pluginCard(p)));
         block.appendChild(grid);
     }
 
-    function renderProjects(parent, data) {
-        projectData = data;
-        section(parent, "Community Projects").id = "oc-community-projects";
-        drawProjects();
+    function renderPlugins(parent, data) {
+        // keep the GitHub results while the dashboard refreshes every 5 s
+        if (data && !pluginBusy) pluginData = data;
+        section(parent, "Plugins").id = "oc-plugins";
+        drawPlugins();
     }
 
     function renderControls(parent, data) {
@@ -746,8 +815,10 @@
         }
     }
 
-    function render(data, projectData, syncData, pluginLinks) {
+    function render(data, pluginsData, syncData, pluginLinks) {
         const content = document.getElementById("oc-dashboard-content");
+        const active = document.activeElement;
+        urlCaret = active && active.id === "oc-pl-url" ? active.selectionStart : null;
         content.replaceChildren();
 
         renderPluginLinks(content, pluginLinks);
@@ -814,7 +885,7 @@
                 info.connected ? "good" : "bad");
         }
 
-        renderProjects(content, projectData);
+        renderPlugins(content, pluginsData);
 
         content.appendChild(el(
             "div", "oc-footer",
@@ -827,16 +898,16 @@
         try {
             const [response, projectsResponse, syncResponse] = await Promise.all([
                 fetch(API, { cache: "no-store" }),
-                fetch(PROJECTS_API, { cache: "no-store" }),
+                fetch(PLUGINS_API, { cache: "no-store" }),
                 fetch(SYNC_API, { cache: "no-store" })
             ]);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const data = await response.json();
-            let projects = { projects: [], error: null };
+            let projects = { plugins: [], error: null };
             if (projectsResponse.ok) {
                 projects = await projectsResponse.json();
             } else {
-                projects.error = `Projects API HTTP ${projectsResponse.status}`;
+                projects.error = `Plugins API HTTP ${projectsResponse.status}`;
             }
             let syncData = {};
             if (syncResponse.ok) syncData = await syncResponse.json();

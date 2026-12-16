@@ -31,6 +31,8 @@ run() { local s="$1"; shift
 for f in "$HERE"/*.sh "$HERE"/scripts/*.sh; do sh -n "$f" && ok "POSIX syntax $(basename "$f")" || bad "POSIX syntax $f"; done
 python3 -I -c "import json;d=json.load(open('$HERE/opencreator-plugin.json'));assert d['requires']['modes']==['sbc'] and d['startup'][0]['exec']=='scripts/start.sh' and d['startup'][0]['type']=='service'" && ok "manifest" || bad "manifest"
 PYTHONPATH="$HERE/backend" python3 "$HERE/tests/test_local_plugin_links.py" && ok "local plugin links" || bad "local plugin links"
+python3 "$HERE/tests/test_plugins.py" && ok "dashboard plugins" || bad "dashboard plugins"
+check "monitor routes the plugin API" bash -c "grep -q '/api/sbc-plugins/job-status' '$HERE/klipper_mode_monitor.py' && grep -q 'startswith(\"/api/sbc-plugins/\")' '$HERE/klipper_mode_monitor.py' && ! grep -rq 'custom-projects\|oc_tunneled_component' '$HERE'/*.py '$HERE'/backend '$HERE'/frontend"
 
 # old broken integration link (project used to live in printer_data/config/klipper_mode_monitor)
 mkdir -p "$H/opencreator-ui"; ln -s "$C/klipper_mode_monitor/integration/opencreator-inject.js" "$H/opencreator-ui/opencreator-inject.js"

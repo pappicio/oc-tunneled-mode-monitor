@@ -2,7 +2,7 @@
 import json
 import tempfile
 from pathlib import Path
-from custom_projects import discover_local_plugin_links
+from plugins import discover_local_plugin_links
 
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
