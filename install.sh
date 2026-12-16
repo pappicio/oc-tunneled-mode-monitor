@@ -119,9 +119,15 @@ else
     log "Existing passwordless permissions are sufficient."
 fi
 
-log "Removing legacy systemd service if present..."
-$SUDO systemctl disable --now "$SERVICE_NAME.service" >/dev/null 2>&1 || true
+log "Removing the legacy Mode Monitor (systemd service and ~/klipper_mode_monitor) if present..."
+# the copy that older api-server versions installed outside the plugins folder
+$SUDO systemctl disable --now "$SERVICE_NAME" >/dev/null 2>&1 || true
 $SUDO rm -f "$SERVICE_DEST"
+LEGACY_DIR="$OWNER_HOME/klipper_mode_monitor"
+if [ -d "$LEGACY_DIR" ] && [ "$(cd "$LEGACY_DIR" && pwd -P)" != "$APP_DIR" ]; then
+    $SUDO rm -rf "$LEGACY_DIR"
+    log "Removed $LEGACY_DIR"
+fi
 printf '%s\n' "$OWNER" | run_as_owner tee "$USER_MARKER" >/dev/null
 $SUDO systemctl daemon-reload
 
