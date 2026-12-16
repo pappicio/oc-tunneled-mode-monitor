@@ -149,4 +149,24 @@ if P.SCRIPT_BIN:
     check("terminal: wrong job token refused", not P.job_input("X", "a")["success"])
 else:
     print("SKIP terminal tests: script(1) missing")
+# update check through git fetch (no GitHub API rate limit)
+import tempfile
+g = Path(tempfile.mkdtemp())
+sh = lambda *a, cwd=g: subprocess.run(a, cwd=cwd, check=True, capture_output=True)
+sh("git", "init", "-q", "--bare", "-b", "main", "origin.git")
+sh("git", "clone", "-q", "origin.git", "work"); w = g / "work"
+for c in (["config", "user.email", "t@t"], ["config", "user.name", "t"]): sh("git", *c, cwd=w)
+(w / "a").write_text("1"); sh("git", "add", "a", cwd=w); sh("git", "commit", "-qm", "one", cwd=w); sh("git", "push", "-q", "origin", "main", cwd=w)
+sh("git", "clone", "-q", "origin.git", "inst"); inst = g / "inst"
+head = P.git(inst, "rev-parse", "HEAD")
+r = P.check_git(inst, "main", head)
+check("git check: up to date", r["remote_reachable"] and r["updates_available"] == 0 and r["local_ahead"] == 0)
+(w / "a").write_text("2"); sh("git", "commit", "-qam", "two", cwd=w); sh("git", "push", "-q", "origin", "main", cwd=w)
+r = P.check_git(inst, "main", head)
+check("git check: 1 update, message", r["updates_available"] == 1 and r["remote_message"] == "two")
+check("git check: files untouched", (inst / "a").read_text() == "1" and P.git(inst, "rev-parse", "HEAD") == head)
+sh("git", "remote", "set-url", "origin", str(g / "missing.git"), cwd=inst)
+r = P.check_git(inst, "main", head)
+check("git check: unreachable reported", r["remote_reachable"] is False and r["error"].startswith("git fetch"))
+
 sys.exit(1 if fails else 0)
