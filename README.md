@@ -452,3 +452,7 @@ The job runs **in a terminal** (a pseudo-terminal made with util-linux `script`)
 - The Dashboard now reads `~/printer_data/config/config.json` (like the monitor) instead of the folder above the project, so the project can live anywhere (e.g. `~/printer_data/plugins/`).
 - The Dashboard reads `~/printer_data/plugins/<plugin>/opencreator-plugin.json` for a valid `open_link`: each plugin gets its own link button. The scan is refreshed with the plugin-link refresh cycle.
 - `tests/run.sh` installs and removes it in a throw-away HOME with stubbed `systemctl` and `sudo`.
+
+## mDNS
+
+The installer also installs the **oc-tunneled-mdns** plugin through oc-plugin if it is missing (so the SBC is `opencreatorsbc.local` and finds the Creator as `opencreatorsoc.local`). It runs with `OC_MDNS_NO_PEER=1`: the Creator side (opencreator-mdns) is installed by the api-server there. If it fails, the Mode Monitor still works.
