@@ -301,8 +301,7 @@ def collect_synchronization():
         "success": True,
         "mode": mode,
         "sync_direction": (
-            "External Host → Creator 5" if mode == "soc"
-            else "Creator 5 → External Host" if mode == "tunneled"
+            "Newest wins (both directions)" if mode in ("soc", "tunneled")
             else None
         ),
         "external_host": external,
