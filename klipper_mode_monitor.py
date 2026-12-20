@@ -1467,7 +1467,100 @@ class OpenCreatorHandler(FirmwareResHandler):
         return super().do_POST()
 
 
-ToolchangesHandler = OpenCreatorHandler
+
+# ============================================================
+# OC-ZSAFE-HOME FLAG (zsafe_last_z.json)
+# The Creator's api-server mirrors it at mode switch:
+# GET (404 if absent), POST (write), DELETE (remove).
+# ============================================================
+
+class ZSafeHandler(OpenCreatorHandler):
+
+    ZSAFE_PATH = "/api/zsafe"
+    ZSAFE_FILE = os.path.join(
+        os.path.expanduser("~"),
+        "printer_data/config/zsafe_last_z.json"
+    )
+    ZSAFE_MAX = 256
+
+    @staticmethod
+    def _zsafe_parse(raw):
+        data = json.loads(raw.decode("ascii"))
+        z = float(data["z"])
+        if not -50.0 < z < 1000.0:
+            raise ValueError("z out of range")
+        return z
+
+    def do_GET(self):
+        if urlparse(self.path).path != self.ZSAFE_PATH:
+            return super().do_GET()
+        if not self.check_access():
+            return
+        try:
+            if not os.path.isfile(self.ZSAFE_FILE):
+                self.send_json(404, {"success": False, "exists": False})
+                return
+            with open(self.ZSAFE_FILE, "rb") as f:
+                raw = f.read(self.ZSAFE_MAX + 1)
+            if len(raw) > self.ZSAFE_MAX:
+                raise ValueError("zsafe file too large")
+            self._zsafe_parse(raw)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            log("zsafe flag sent to Creator")
+        except Exception as exc:
+            log("Error reading zsafe flag: %s" % exc)
+            self.send_json(500, {"success": False, "error": str(exc)})
+
+    def do_POST(self):
+        if urlparse(self.path).path != self.ZSAFE_PATH:
+            return super().do_POST()
+        if not self.check_access():
+            return
+        temp_path = None
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > self.ZSAFE_MAX:
+                raise ValueError("Invalid request size")
+            raw = self.rfile.read(length)
+            z = self._zsafe_parse(raw)
+            directory = os.path.dirname(self.ZSAFE_FILE)
+            fd, temp_path = tempfile.mkstemp(prefix=".zsafe-", dir=directory)
+            with os.fdopen(fd, "wb") as f:
+                f.write(raw)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(temp_path, self.ZSAFE_FILE)
+            temp_path = None
+            log("zsafe flag received from Creator: Z=%.2f" % z)
+            self.send_json(200, {"success": True, "z": z})
+        except Exception as exc:
+            log("Error saving zsafe flag: %s" % exc)
+            self.send_json(400, {"success": False, "error": str(exc)})
+        finally:
+            if temp_path and os.path.exists(temp_path):
+                os.unlink(temp_path)
+
+    def do_DELETE(self):
+        if urlparse(self.path).path != self.ZSAFE_PATH:
+            self.send_json(404, {"success": False, "error": "Not found"})
+            return
+        if not self.check_access():
+            return
+        try:
+            if os.path.exists(self.ZSAFE_FILE):
+                os.remove(self.ZSAFE_FILE)
+                log("zsafe flag removed (none on Creator)")
+            self.send_json(200, {"success": True})
+        except Exception as exc:
+            log("Error removing zsafe flag: %s" % exc)
+            self.send_json(500, {"success": False, "error": str(exc)})
+
+
+ToolchangesHandler = ZSafeHandler
 
 
 if __name__ == "__main__":
