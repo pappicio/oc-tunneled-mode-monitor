@@ -1,7 +1,7 @@
 {
   "id": "oc-tunneled-mode-monitor",
   "name": "OC Tunneled Mode Monitor",
-  "version": "2.3.1",
+  "version": "2.4.0",
   "description": "Tunneled only: SoC/Tunneled mode monitor, toolchange and nozzle-hours sync, and the OpenCreator Dashboard on port 8765.",
   "author": "pappicio",
   "homepage": "https://github.com/pappicio/Raspberry-C5-klipper_mode_monitor",
@@ -18,6 +18,8 @@
     "uninstall": "uninstall.sh"
   },
   "requires": {
-    "modes": ["sbc"]
+    "modes": [
+      "sbc"
+    ]
   }
 }

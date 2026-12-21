@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""oc-bridge: usa il canale SBC <-> Creator dalla shell o da un plugin.
+
+  oc-bridge put <chiave> <valore|->      scrive sulla Creator ("-" = da stdin)
+  oc-bridge get <chiave>                 legge dalla Creator (stampa il valore)
+  oc-bridge del <chiave>
+  oc-bridge list                         chiavi presenti sulla Creator
+  oc-bridge cmds                         comandi disponibili sulla Creator
+  oc-bridge run <nome> [-t SEC] [-]      esegue un comando sulla Creator ("-" = stdin al comando)
+
+  --local   lavora sulla bacheca/comandi di QUESTO SBC invece che sulla Creator
+  --json    stampa la risposta JSON completa
+
+Uscita: 0 ok, 1 errore, per "run" il codice di uscita del comando remoto.
+"""
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "backend"))
+import bridge  # noqa: E402
+
+
+def main(argv):
+    local = "--local" in argv
+    as_json = "--json" in argv
+    args = [a for a in argv if a not in ("--local", "--json")]
+    timeout = 30
+    if "-t" in args:
+        i = args.index("-t")
+        try:
+            timeout = int(args[i + 1])
+        except (IndexError, ValueError):
+            print("-t vuole i secondi", file=sys.stderr)
+            return 1
+        del args[i:i + 2]
+    if not args:
+        print(__doc__)
+        return 1
+    op, rest = args[0], args[1:]
+
+    def stdin_or(value):
+        return sys.stdin.buffer.read() if value == "-" else value.encode("utf-8")
+
+    try:
+        if op == "put" and len(rest) == 2:
+            value = stdin_or(rest[1])
+            code, res = bridge.data_put(rest[0], value) if local else bridge.remote_put(rest[0], value)
+        elif op == "get" and len(rest) == 1:
+            code, res = bridge.data_get(rest[0]) if local else bridge.remote_get(rest[0])
+            if code == 200 and not as_json:
+                print(res.get("value", ""))
+                return 0
+        elif op == "del" and len(rest) == 1:
+            code, res = bridge.data_delete(rest[0]) if local else bridge.remote_delete(rest[0])
+        elif op == "list" and not rest:
+            code, res = bridge.data_list() if local else bridge.request(bridge.creator_base(), "GET", "/api/data")
+        elif op == "cmds" and not rest:
+            code, res = bridge.cmd_list() if local else bridge.request(bridge.creator_base(), "GET", "/api/cmd")
+        elif op == "run" and 1 <= len(rest) <= 2:
+            body = sys.stdin.buffer.read() if rest[1:] == ["-"] else b""
+            code, res = (bridge.cmd_run(rest[0], body, timeout) if local
+                         else bridge.remote_run(rest[0], body, timeout))
+            if code == 200 and not as_json:
+                sys.stdout.write(res.get("stdout", ""))
+                sys.stderr.write(res.get("stderr", ""))
+                if res.get("timeout"):
+                    print("oc-bridge: timeout", file=sys.stderr)
+                rc = res.get("rc", 1)
+                return rc if isinstance(rc, int) and 0 <= rc < 256 else 1
+        else:
+            print(__doc__)
+            return 1
+    except (OSError, KeyError, ValueError) as exc:
+        print(f"oc-bridge: {exc}", file=sys.stderr)
+        return 1
+
+    if as_json or code != 200 or op in ("list", "cmds"):
+        print(json.dumps(res, ensure_ascii=False))
+    return 0 if code == 200 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

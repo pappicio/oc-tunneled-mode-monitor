@@ -175,6 +175,14 @@ def apply_creator_ip(address):
         dashboard_module.CREATOR_API = f"http://{address}:{API_PORT}"
         dashboard_module.CREATOR_NAME = CREATOR_NAME
 
+    # IP gia' risolto per oc-bridge e per gli altri plugin: niente mDNS a ogni richiesta
+    bridge_module = sys.modules.get("bridge")
+    if bridge_module is not None:
+        try:
+            bridge_module.data_put("creator_ip", address)
+        except Exception as exc:
+            log("Bridge: unable to store creator_ip: %s" % exc)
+
 
 def save_creator_ip(name):
     with open(CONFIG_FILE, "r", encoding="utf-8") as f:
@@ -508,19 +516,37 @@ def read_radxa_temperature():
     return value
 
 def send_radxa_temperature():
+    # Nuovo canale: /api/data/sbc_temp (bridge). Se la Creator ha un api-server
+    # vecchio (404), ricade su /api/pitemp.
+    use_bridge = True
+    last_error = None
     while True:
         try:
             temperature = read_radxa_temperature()
-            request = urllib.request.Request(
-                CREATOR_TEMP_URL,
-                data=temperature.encode("utf-8"),
-                headers={"Content-Type": "text/plain"},
-                method="POST"
-            )
-            with urllib.request.urlopen(request, timeout=5) as response:
-                response.read()
+            if use_bridge:
+                code, result = bridge.remote_put(
+                    "sbc_temp", temperature, base=f"http://{CREATOR_IP}:{API_PORT}")
+                if code == 404 and result.get("error") == "Endpoint not found":
+                    use_bridge = False
+                    log("Creator api-server without bridge: falling back to /api/pitemp")
+                    continue
+                if code != 200:
+                    raise RuntimeError(result.get("error") or "HTTP %s" % code)
+            else:
+                request = urllib.request.Request(
+                    CREATOR_TEMP_URL,
+                    data=temperature.encode("utf-8"),
+                    headers={"Content-Type": "text/plain"},
+                    method="POST"
+                )
+                with urllib.request.urlopen(request, timeout=5) as response:
+                    response.read()
+            last_error = None
         except Exception as exc:
-            log("Error sending SoC temperature to Creator: %s" % exc)
+            # logga solo quando l'errore cambia, non ogni secondo
+            if str(exc) != last_error:
+                log("Error sending SoC temperature to Creator: %s" % exc)
+                last_error = str(exc)
         time.sleep(1)
 
 
@@ -1091,6 +1117,8 @@ def klipperscreen_watchdog():
 def main():
 
     http_server = start_toolchanges_server()
+    if re.fullmatch(r"[0-9.]+", CREATOR_IP or ""):
+        apply_creator_ip(CREATOR_IP)
 
     threading.Thread(
         target=mdns_host_monitor,
@@ -1337,6 +1365,7 @@ if _BACKEND_DIR not in sys.path:
     sys.path.insert(0, _BACKEND_DIR)
 
 from dashboard_server import DashboardHandler
+import bridge
 
 
 def detect_lan_networks():
@@ -1560,7 +1589,57 @@ class ZSafeHandler(OpenCreatorHandler):
             self.send_json(500, {"success": False, "error": str(exc)})
 
 
-ToolchangesHandler = ZSafeHandler
+# ============================================================
+# BRIDGE: bacheca dati + comandi, specchio dell'api-server della Creator
+# (backend/bridge.py). Cartelle: ~/printer_data/bridge/{data,cmd}
+# ============================================================
+
+class BridgeHandler(ZSafeHandler):
+
+    def _read_limited(self, limit):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return None
+        if length < 0 or length > limit:
+            return None
+        return self.rfile.read(length) if length else b""
+
+    def _bridge(self, method):
+        path = urlparse(self.path).path.rstrip("/") or "/"
+        if not (path in ("/api/data", "/api/cmd")
+                or path.startswith("/api/data/") or path.startswith("/api/cmd/")):
+            return False
+        if not self.check_access():
+            return True
+        try:
+            result = bridge.handle(method, path, self.headers, self._read_limited,
+                                   self.client_address[0])
+        except Exception as exc:
+            log("Bridge error on %s %s: %s" % (method, path, exc))
+            result = (500, {"success": False, "error": "Bridge error"})
+        if result is None:
+            result = (404, {"success": False, "error": "Endpoint not found"})
+        self.send_json(*result)
+        if path.startswith("/api/cmd/"):
+            log("Bridge cmd %s from %s -> rc=%s" % (
+                path[9:], self.client_address[0], result[1].get("rc")))
+        return True
+
+    def do_GET(self):
+        if not self._bridge("GET"):
+            super().do_GET()
+
+    def do_POST(self):
+        if not self._bridge("POST"):
+            super().do_POST()
+
+    def do_DELETE(self):
+        if not self._bridge("DELETE"):
+            super().do_DELETE()
+
+
+ToolchangesHandler = BridgeHandler
 
 
 if __name__ == "__main__":

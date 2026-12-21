@@ -29,4 +29,9 @@ if [ -L "$UI_LINK" ] && [ "$(readlink "$UI_LINK")" = "$APP_DIR/integration/openc
     rm -f "$UI_LINK"
     echo "Removed link: $UI_LINK (the nginx configuration is left as it is)"
 fi
+BRIDGE_LINK="$OWNER_HOME/.local/bin/oc-bridge"
+if [ -L "$BRIDGE_LINK" ] && [ "$(readlink "$BRIDGE_LINK")" = "$APP_DIR/bin/oc-bridge" ]; then
+    rm -f "$BRIDGE_LINK"
+    echo "Removed link: $BRIDGE_LINK (the bridge folder ~/printer_data/bridge is kept)"
+fi
 echo "Plugin files removed. config.json, printer data and sudoers rules were preserved."

@@ -456,3 +456,27 @@ The job runs **in a terminal** (a pseudo-terminal made with util-linux `script`)
 ## mDNS
 
 The installer also installs the **oc-tunneled-mdns** plugin through oc-plugin if it is missing (so the SBC is `opencreatorsbc.local` and finds the Creator as `opencreatorsoc.local`). It runs with `OC_MDNS_NO_PEER=1`: the Creator side (opencreator-mdns) is installed by the api-server there. If it fails, the Mode Monitor still works.
+
+## Bridge (2.4.0): canale generico SBC <-> Creator
+
+Specchio dell'api-server della Creator (1.17.0+). Cartelle sull'SBC: `~/printer_data/bridge/data` e `~/printer_data/bridge/cmd`.
+
+Server (porta 8765, solo LAN):
+
+- `POST|GET|DELETE /api/data/<chiave>`, `GET /api/data` — bacheca (chiave `[a-z0-9_-]`, max 32, valore max 4 KB)
+- `POST /api/cmd/<nome>` (body -> stdin, header `X-OC-Timeout`), `GET /api/cmd` — comandi installati in `cmd/` (script eseguibili, non scrivibili da group/other)
+
+Dalla Creator verso l'SBC: `http://localhost:8765/api/sbc/data/...` e `/api/sbc/cmd/...` (proxy dell'api-server, che risolve il nome in IP).
+
+CLI `oc-bridge` (link in `~/.local/bin`), parla con la Creator via IP:
+
+```
+oc-bridge put sbc_fan_rpm 3450000
+oc-bridge get sbc_temp
+oc-bridge run <nome> [-t 60] [-]     # "-" passa stdin al comando
+oc-bridge list | cmds | del <chiave>
+oc-bridge --local ...                # bacheca/comandi di questo SBC
+```
+
+L'IP della Creator gia' risolto e' tenuto in `~/printer_data/bridge/data/creator_ip` (rinnovato ogni 60 s), cosi' nessuna richiesta aspetta mDNS.
+La temperatura dell'SBC va su `/api/data/sbc_temp` (con ricaduta su `/api/pitemp` se l'api-server e' vecchio).

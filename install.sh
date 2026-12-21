@@ -26,6 +26,8 @@ for file in \
     klipper_mode_monitor.py \
     backend/dashboard_server.py \
     backend/plugins.py \
+    backend/bridge.py \
+    bin/oc-bridge \
     frontend/index.html \
     frontend/dashboard.js \
     frontend/dashboard.css \
@@ -72,8 +74,17 @@ if ! grep -rqs "opencreator-inject.js" /etc/nginx/sites-enabled/; then
     echo "then: sudo nginx -t && sudo systemctl reload nginx"
 fi
 
+log "Preparing the bridge folders and the oc-bridge command..."
+BRIDGE_DIR="$OWNER_HOME/printer_data/bridge"
+run_as_owner mkdir -p "$BRIDGE_DIR/data" "$BRIDGE_DIR/cmd"
+run_as_owner chmod 0755 "$BRIDGE_DIR" "$BRIDGE_DIR/data" "$BRIDGE_DIR/cmd"
+chmod 0755 "$APP_DIR/bin/oc-bridge" 2>/dev/null || true
+run_as_owner mkdir -p "$OWNER_HOME/.local/bin"
+run_as_owner ln -sfn "$APP_DIR/bin/oc-bridge" "$OWNER_HOME/.local/bin/oc-bridge"
+echo "OK: $BRIDGE_DIR/{data,cmd}, $OWNER_HOME/.local/bin/oc-bridge"
+
 log "Checking Python syntax..."
-/usr/bin/python3 - "$APP_DIR/klipper_mode_monitor.py" "$APP_DIR/backend/dashboard_server.py" "$APP_DIR/backend/plugins.py" <<'PY'
+/usr/bin/python3 - "$APP_DIR/klipper_mode_monitor.py" "$APP_DIR/backend/dashboard_server.py" "$APP_DIR/backend/plugins.py" "$APP_DIR/backend/bridge.py" "$APP_DIR/bin/oc-bridge" <<'PY'
 import ast
 import sys
 for path in sys.argv[1:]:

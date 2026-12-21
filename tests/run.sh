@@ -44,6 +44,9 @@ check "config.json created with .local default" grep -q '"creator_ip": "opencrea
 check "no systemd unit (oc-plugin runs it)" test ! -e "$S/klipper-mode-monitor.service"
 check "sudoers has both restart rules" bash -c "grep -q 'systemctl restart klipper.service' '$SD/klipper-mode-monitor-$U' && grep -q 'restart --no-block KlipperScreen.service' '$SD/klipper-mode-monitor-$U'"
 check "service lifecycle left to oc-plugin" bash -c "! grep -Eq 'enable klipper-mode-monitor.service|restart klipper-mode-monitor.service' '$LOG'"
+check "bridge folders created" bash -c "test -d '$H/printer_data/bridge/data' && test -d '$H/printer_data/bridge/cmd'"
+check "oc-bridge linked" test "$(readlink "$H/.local/bin/oc-bridge")" = "$W/plugin/bin/oc-bridge"
+check "bridge data put/get" bash -c "HOME='$H' python3 '$W/plugin/bin/oc-bridge' --local put t 1 && test \"\$(HOME='$H' python3 '$W/plugin/bin/oc-bridge' --local get t)\" = 1"
 check "marker written" grep -qx "$U" "$W/plugin/.installed-user"
 check "config.json owned by installing user" test "$(stat -c %U "$C/config.json")" = "$U"
 
@@ -75,6 +78,7 @@ run uninstall.sh >/dev/null 2>&1; check "uninstall exits 0" test $? -eq 0
 check "unit removed" test ! -e "$S/klipper-mode-monitor.service"
 check "marker removed" test ! -e "$W/plugin/.installed-user"
 check "integration link removed" test ! -L "$H/opencreator-ui/opencreator-inject.js"
+check "oc-bridge link removed, bridge folder kept" bash -c "test ! -L '$H/.local/bin/oc-bridge' && test -d '$H/printer_data/bridge/data'"
 check "config.json and sudoers kept" bash -c "test -f '$C/config.json' && test -f '$SD/klipper-mode-monitor-$U'"
 check "uninstall did not prompt (non-interactive)" bash -c "! grep -qi 'type remove' '$W/o.txt'"
 
