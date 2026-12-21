@@ -11,7 +11,7 @@ check() { local n="$1"; shift; if "$@"; then ok "$n"; else bad "$n"; fi; }
 
 cp -r "$HERE" "$W/plugin"
 H="$W/home"; C="$H/printer_data/config"; S="$W/systemd"; SD="$W/sudoers.d"; STUB="$W/stubs"; LOG="$W/systemctl.log"
-mkdir -p "$C" "$S" "$SD" "$STUB"
+mkdir -p "$C" "$S" "$SD" "$STUB" "$W/sysbin"
 printf '#!/bin/sh\necho "$*" >> "$SYSTEMCTL_LOG"\n[ "$1" = cat ] && exit 1\nexit 0\n' > "$STUB/systemctl"
 printf '#!/bin/sh\ncase "$1" in -n) shift; [ "$1" = -l ] && exit 1 ;; esac\nexec "$@"\n' > "$STUB/sudo"
 printf '#!/bin/sh\nexit 0\n' > "$STUB/visudo"
@@ -25,7 +25,7 @@ chmod 755 "$STUB"/*
 if [ "$(id -u)" -eq 0 ]; then U=nobody; else U="$(id -un)"; fi
 chown -R "$U" "$W" 2>/dev/null; chmod -R a+rX "$W"
 run() { local s="$1"; shift
-    local cmd=(env "PATH=$STUB:$PATH" "SYSTEMCTL_LOG=$LOG" "OC_HOME=$H" "OC_SYSTEMD_DIR=$S" "OC_SUDOERS_DIR=$SD" "OC_START_WAIT=0" "$@" bash "$W/plugin/$s")
+    local cmd=(env "PATH=$STUB:$PATH" "SYSTEMCTL_LOG=$LOG" "OC_HOME=$H" "OC_SYSTEMD_DIR=$S" "OC_SUDOERS_DIR=$SD" "OC_START_WAIT=0" "OC_SYS_BIN=$W/sysbin" "$@" bash "$W/plugin/$s")
     if [ "$(id -u)" -eq 0 ]; then runuser -u "$U" -- "${cmd[@]}"; else "${cmd[@]}"; fi; }
 
 for f in "$HERE"/*.sh "$HERE"/scripts/*.sh; do sh -n "$f" && ok "POSIX syntax $(basename "$f")" || bad "POSIX syntax $f"; done
@@ -46,6 +46,7 @@ check "sudoers has both restart rules" bash -c "grep -q 'systemctl restart klipp
 check "service lifecycle left to oc-plugin" bash -c "! grep -Eq 'enable klipper-mode-monitor.service|restart klipper-mode-monitor.service' '$LOG'"
 check "bridge folders created" bash -c "test -d '$H/printer_data/bridge/data' && test -d '$H/printer_data/bridge/cmd'"
 check "oc-bridge linked" test "$(readlink "$H/.local/bin/oc-bridge")" = "$W/plugin/bin/oc-bridge"
+check "oc-bridge in system bin" test "$(readlink "$W/sysbin/oc-bridge")" = "$W/plugin/bin/oc-bridge"
 check "bridge data put/get" bash -c "HOME='$H' python3 '$W/plugin/bin/oc-bridge' --local put t 1 && test \"\$(HOME='$H' python3 '$W/plugin/bin/oc-bridge' --local get t)\" = 1"
 check "marker written" grep -qx "$U" "$W/plugin/.installed-user"
 check "config.json owned by installing user" test "$(stat -c %U "$C/config.json")" = "$U"

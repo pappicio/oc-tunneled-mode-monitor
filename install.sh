@@ -81,6 +81,13 @@ run_as_owner chmod 0755 "$BRIDGE_DIR" "$BRIDGE_DIR/data" "$BRIDGE_DIR/cmd"
 chmod 0755 "$APP_DIR/bin/oc-bridge" 2>/dev/null || true
 run_as_owner mkdir -p "$OWNER_HOME/.local/bin"
 run_as_owner ln -sfn "$APP_DIR/bin/oc-bridge" "$OWNER_HOME/.local/bin/oc-bridge"
+# anche in /usr/local/bin: i servizi e gli script dei plugin non hanno ~/.local/bin nel PATH
+SYS_BIN=${OC_SYS_BIN:-/usr/local/bin}
+if $SUDO ln -sfn "$APP_DIR/bin/oc-bridge" "$SYS_BIN/oc-bridge" 2>/dev/null; then
+    echo "OK: $SYS_BIN/oc-bridge"
+else
+    echo "WARNING: unable to link $SYS_BIN/oc-bridge (use $OWNER_HOME/.local/bin/oc-bridge)"
+fi
 echo "OK: $BRIDGE_DIR/{data,cmd}, $OWNER_HOME/.local/bin/oc-bridge"
 
 log "Checking Python syntax..."

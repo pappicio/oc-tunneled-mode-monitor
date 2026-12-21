@@ -34,4 +34,8 @@ if [ -L "$BRIDGE_LINK" ] && [ "$(readlink "$BRIDGE_LINK")" = "$APP_DIR/bin/oc-br
     rm -f "$BRIDGE_LINK"
     echo "Removed link: $BRIDGE_LINK (the bridge folder ~/printer_data/bridge is kept)"
 fi
+SYS_BRIDGE_LINK="${OC_SYS_BIN:-/usr/local/bin}/oc-bridge"
+if [ -L "$SYS_BRIDGE_LINK" ] && [ "$(readlink "$SYS_BRIDGE_LINK")" = "$APP_DIR/bin/oc-bridge" ]; then
+    $SUDO rm -f "$SYS_BRIDGE_LINK" || true
+fi
 echo "Plugin files removed. config.json, printer data and sudoers rules were preserved."
