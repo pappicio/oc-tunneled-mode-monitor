@@ -55,6 +55,45 @@ def _err(code, message):
 
 # ------------------------------------------------------------------ data
 
+INPLACE_MAX = 64
+
+
+def write_value(path, value):
+    """Scrive un valore in modo che Klipper (temperature_host, file aperto una volta
+    e riletto col seek) veda sempre l'ultimo dato.
+
+    Valori brevi (<= 64 byte): nello STESSO file, riempito di spazi fino alla
+    lunghezza attuale, cosi' non si accorcia mai e chi legge non trova mai un file
+    vuoto o a meta'. Valori lunghi: file temporaneo + rename atomico.
+    """
+    path = Path(path)
+    value = value.rstrip(b"\r\n")
+    if len(value) <= INPLACE_MAX:
+        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+        try:
+            size = os.fstat(fd).st_size
+            if size <= INPLACE_MAX + 1:
+                want = len(value) + 1
+                buf = value + b" " * max(0, size - want) + b"\n"
+                if os.pwrite(fd, buf, 0) != len(buf):
+                    raise OSError("short write")
+                return
+        finally:
+            os.close(fd)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(value + b"\n")
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def data_put(key, value):
     if not valid_name(key):
         return _err(400, "Invalid key")
@@ -62,22 +101,11 @@ def data_put(key, value):
         value = value.encode("utf-8")
     if len(value) > DATA_MAX:
         return _err(413, "Value too large")
-    directory = _sub("data")
-    fd, tmp = tempfile.mkstemp(prefix=f".{key}.", dir=directory)
     try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(value)
-            if not value.endswith(b"\n"):
-                f.write(b"\n")
-        os.chmod(tmp, 0o644)
-        os.replace(tmp, directory / key)
+        write_value(_sub("data") / key, value)
     except OSError:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
         return _err(500, "Write failed")
-    return 200, {"success": True, "key": key, "bytes": len(value)}
+    return 200, {"success": True, "key": key, "bytes": len(value.rstrip(b"\r\n"))}
 
 
 def data_get(key):
@@ -91,7 +119,7 @@ def data_get(key):
         return _err(404, "Key not found")
     except OSError:
         return _err(500, "Read failed")
-    value = raw.decode("utf-8", "replace").rstrip("\r\n")
+    value = raw.decode("utf-8", "replace").rstrip("\r\n ")
     return 200, {"key": key, "value": value, "age_s": int(time.time() - st.st_mtime)}
 
 
