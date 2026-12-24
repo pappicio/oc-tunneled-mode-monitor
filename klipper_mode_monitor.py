@@ -1471,7 +1471,7 @@ class OpenCreatorHandler(FirmwareResHandler):
             "/api/go-soc", "/api/sbc-plugins",
             "/api/sbc-plugins/job-status",
             "/api/synchronization", "/api/dashboard",
-            "/api/plugin-links"
+            "/api/plugin-links", "/api/oc-commands", "/api/creator-job"
         }
 
         if path in dashboard_routes or path.startswith("/assets/"):
@@ -1488,7 +1488,8 @@ class OpenCreatorHandler(FirmwareResHandler):
             path.startswith("/api/synchronization/")
             or path.startswith("/api/sbc-plugins/")
             or path in ("/api/screen/grumpy", "/api/screen/helix",
-                        "/api/screen/happy", "/api/go-soc")
+                        "/api/screen/happy", "/api/go-soc",
+                        "/api/oc-commands/run", "/api/creator-job/input")
         ):
             if not self.check_access():
                 return

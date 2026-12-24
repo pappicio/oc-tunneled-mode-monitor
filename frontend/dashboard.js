@@ -5,6 +5,8 @@
     const API = new URL("/api/dashboard", document.currentScript.src).href;
     const PLUGINS_API = new URL("/api/sbc-plugins", document.currentScript.src).href;
     const LINKS_API = new URL("/api/plugin-links", document.currentScript.src).href;
+    const COMMANDS_API = new URL("/api/oc-commands", document.currentScript.src).href;
+    const CREATOR_JOB_API = new URL("/api/creator-job", document.currentScript.src).href;
     let pluginLinks = [];
     const SYNC_API = new URL("/api/synchronization", document.currentScript.src).href;
     let panel;
@@ -214,6 +216,7 @@
         .replace(/[^\n]*\r(?!\n)/g, "");
 
     // The job runs in a terminal on the SBC: its output shows here, answers are typed below.
+    // job null: the one running on the Creator (its commands).
     function showJobLog(title, job) {
         const { back, box } = modal(title);
         box.classList.add("oc-term-box");
@@ -235,9 +238,10 @@
         form.append(input, hide, send, ctrlc);
         let closed = false, running = true;
         const closeBtn = button("Close", "oc-pl-button", () => {
-            if (running && !window.confirm("The job is still running on the SBC.\nClose this window anyway? (it keeps running)")) return;
+            if (running && !window.confirm(`The job is still running on the ${job ? "SBC" : "Creator"}.\nClose this window anyway? (it keeps running)`)) return;
             closed = true;
             back.remove();
+            if (!job) return;
             setBusy(false);
             checkPlugins(false);
         });
@@ -245,10 +249,10 @@
 
         async function sendInput(text) {
             try {
-                const response = await fetch(`${PLUGINS_API}/job-input`, {
+                const response = await fetch(job ? `${PLUGINS_API}/job-input` : `${CREATOR_JOB_API}/input`, {
                     method: "POST",
                     headers: { "X-OC-Update": "1", "Content-Type": "application/json" },
-                    body: JSON.stringify({ job, text })
+                    body: JSON.stringify(job ? { job, text } : { text })
                 });
                 const result = await response.json();
                 if (!result.success) status.textContent = result.error;
@@ -270,7 +274,7 @@
         const poll = async () => {
             if (closed) return;
             try {
-                const response = await fetch(`${PLUGINS_API}/job-status?job=${encodeURIComponent(job)}`, { cache: "no-store" });
+                const response = await fetch(job ? `${PLUGINS_API}/job-status?job=${encodeURIComponent(job)}` : CREATOR_JOB_API, { cache: "no-store" });
                 const result = await response.json();
                 if (!result.success) throw new Error(result.error);
                 const atBottom = output.scrollHeight - output.scrollTop - output.clientHeight < 40;
@@ -289,7 +293,7 @@
                 status.textContent = /[:?\]]\s*$/.test(last) ? "Waiting for your answer…" : "Running…";
             } catch (_) {
                 // oc-plugin may be restarting this monitor: keep trying.
-                status.textContent = "Waiting for the monitor…";
+                status.textContent = job ? "Waiting for the monitor…" : "No answer from the Creator: trying again…";
             }
             if (Date.now() < deadline) window.setTimeout(poll, 1000);
         };
@@ -463,6 +467,144 @@
         drawPlugins();
     }
 
+    // ---- OpenCreator's commands (startup/commands on the Creator) ----
+    let commands = null;         // null: not loaded yet
+    let commandsMode = "";
+
+    async function loadCommands(mode) {
+        commandsMode = mode;
+        try {
+            const response = await fetch(COMMANDS_API, { cache: "no-store" });
+            commands = response.ok ? (await response.json()).commands || [] : [];
+        } catch (_) {
+            commands = [];
+            commandsMode = "";   // asked again at the next refresh
+        }
+        const block = document.getElementById("oc-commands");
+        if (block) drawCommands(block);
+    }
+
+    function drawCommands(block) {
+        const shown = (commands || []).filter(command => command.available);
+        block.replaceChildren();
+        if (!shown.length) return;
+        block.appendChild(el("h4", "", "OpenCreator commands"));
+        const actions = el("div", "oc-control-actions");
+        for (const command of shown) {
+            const node = el("button", "oc-control-button", command.title);
+            node.type = "button";
+            node.disabled = !command.enabled;
+            node.title = command.description || command.name;
+            node.addEventListener("click", () => askCommand(command));
+            actions.appendChild(node);
+        }
+        block.appendChild(actions);
+        const off = shown.filter(command => !command.enabled).map(command => `"${command.name}"`);
+        if (off.length) block.appendChild(el("p", "oc-commands-note",
+            `New commands are off. To allow them, in api-server.json on the Creator: "enabled_commands": [${off.join(", ")}]`));
+    }
+
+    function renderCommands(parent, mode) {
+        const block = el("div", "oc-commands");
+        block.id = "oc-commands";
+        parent.appendChild(block);
+        drawCommands(block);
+        if (commands === null || commandsMode !== mode) loadCommands(mode);
+    }
+
+    // What it does, its parameters, Run or Cancel.
+    function askCommand(command) {
+        const { back, box } = modal(command.title);
+        const form = el("form", "oc-command-form");
+        if (command.description) form.appendChild(el("p", "", command.description));
+        form.appendChild(el("small", "", command.name + (command.usage ? ` - usage: ${command.usage}` : "")));
+        let select = null, input = null;
+        if (command.params.length) {
+            select = el("select", "oc-modal-input");
+            for (const param of command.params) {
+                const option = el("option", "", param.label);
+                option.value = param.value;
+                select.appendChild(option);
+            }
+            if (command.free) {
+                const option = el("option", "", "Other…");
+                option.value = "\u0000";
+                select.appendChild(option);
+            }
+            form.appendChild(select);
+        }
+        if (command.free) {
+            input = el("input", "oc-modal-input");
+            input.type = "text";
+            input.maxLength = 190;
+            input.placeholder = command.free;
+            input.autocomplete = "off";
+            // choices of a usage line such as: name [on | off]
+            const words = [...new Set((command.usage.match(/\[[^\]]*\|[^\]]*\]/g) || [])
+                .flatMap(part => part.slice(1, -1).split("|")).map(word => word.replace(/[[\]]/g, "").trim())
+                .filter(word => /^[\w.:=+-]+$/.test(word)))];
+            if (words.length) {
+                const list = el("datalist");
+                list.id = "oc-command-words";
+                for (const word of words) list.appendChild(el("option", "", word));
+                input.setAttribute("list", list.id);
+                form.appendChild(list);
+            }
+            form.appendChild(input);
+            if (select) {
+                const other = () => { input.hidden = select.value !== "\u0000"; };
+                select.addEventListener("change", other);
+                other();
+            }
+        }
+        const buttons = el("div", "oc-pl-actions");
+        const cancel = el("button", "oc-pl-button", "Cancel");
+        cancel.type = "button";
+        cancel.addEventListener("click", () => back.remove());
+        const run = el("button", "oc-pl-button primary", "Run");
+        run.type = "submit";
+        buttons.append(run, cancel);
+        form.appendChild(buttons);
+        form.addEventListener("submit", async event => {
+            event.preventDefault();
+            const chosen = select && select.value !== "\u0000"
+                ? command.params.find(param => param.value === select.value) : null;
+            const args = (chosen ? chosen.value : input ? input.value : "").trim();
+            const danger = (chosen && chosen.danger) || command.params.some(param => param.danger && args.split(/\s+/).includes(param.value));
+            if (danger && !window.confirm(`${command.title} ${args}\n\nThis cannot be undone. Are you sure?`)) return;
+            back.remove();
+            await runCommand(command, args);
+        });
+        box.appendChild(form);
+        (input && !input.hidden ? input : run).focus();
+    }
+
+    async function runCommand(command, args) {
+        const post = async body => {
+            const response = await fetch(`${COMMANDS_API}/run`, {
+                method: "POST",
+                headers: { "X-OC-Update": "1", "Content-Type": "application/json" },
+                body: JSON.stringify(body)
+            });
+            return response.json();
+        };
+        try {
+            let result = await post({ name: command.name, args });
+            if (result.need_force) {
+                if (!window.confirm("The print state cannot be read.\nAre you sure the printer is not printing?")) return;
+                result = await post({ name: command.name, args, force: "1" });
+            }
+            if (!result.success && /still running/.test(result.error || "")) {
+                showJobLog("Running job", null);
+                return;
+            }
+            if (!result.success) throw new Error(result.error || "Failed");
+            showJobLog(command.title, null);
+        } catch (error) {
+            window.alert(`${command.title}: ${error.message}`);
+        }
+    }
+
     function renderControls(parent, data) {
         const controls = section(parent, "Controls");
         const actions = el("div", "oc-control-actions");
@@ -518,6 +660,7 @@
         }
 
         controls.appendChild(actions);
+        renderCommands(controls, data.soc.mode);
     }
 
 

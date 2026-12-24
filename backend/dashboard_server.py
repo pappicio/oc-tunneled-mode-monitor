@@ -12,7 +12,7 @@ from urllib.error import URLError, HTTPError
 from urllib.parse import quote, unquote, urlsplit, parse_qs
 from plugins import (collect_plugins, discover_local_plugin_links, check_password,
                      start_job, job_status, job_input)
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = BASE_DIR / "frontend"
@@ -322,6 +322,31 @@ def read_body(handler):
         return {}
 
 
+# OpenCreator's commands live on the Creator: its API Server lists and runs them.
+CREATOR_GET = {"/api/oc-commands": "/api/oc-commands", "/api/creator-job": "/api/plugin-job"}
+CREATOR_POST = {"/api/oc-commands/run": "/api/oc-commands/run", "/api/creator-job/input": "/api/plugin-job/input"}
+
+
+def forward_to_creator(handler, path, body=None):
+    """Pass a request on, and the answer back as it is (errors too)."""
+    headers = {}
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        # The Creator refuses a request without it (forged by another web page).
+        if handler.headers.get("X-OC-Update") == "1":
+            headers["X-OC-Update"] = "1"
+    request = Request(CREATOR_API + path, headers=headers,
+                      data=None if body is None else json.dumps(body).encode("utf-8"))
+    try:
+        with urlopen(request, timeout=10) as response:
+            status, data = response.status, response.read()
+    except HTTPError as exc:
+        status, data = exc.code, exc.read()
+    except (URLError, TimeoutError, OSError) as exc:
+        status, data = 502, json.dumps({"success": False, "error": f"Creator unreachable: {exc}"})
+    handler.send_data(status, data, "application/json; charset=utf-8")
+
+
 class DashboardHandler(BaseHTTPRequestHandler):
 
     def send_data(self, code, content, content_type):
@@ -343,6 +368,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.send_header("Location", f"http://{CREATOR_NAME}:8765/go_soc")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
+            return
+
+        if path in CREATOR_GET:
+            forward_to_creator(self, CREATOR_GET[path])
             return
 
         if path == "/api/sbc-plugins/job-status":
@@ -420,6 +449,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
         }
         sync_prefix = "/api/synchronization/"
         plugins_prefix = "/api/sbc-plugins/"
+
+        if path in CREATOR_POST:
+            forward_to_creator(self, CREATOR_POST[path], read_body(self))
+            return
 
         if path == "/api/sbc-plugins/job-input":
             body = read_body(self)

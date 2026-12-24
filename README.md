@@ -318,6 +318,8 @@ Dashboard API:
 - `POST /api/screen/grumpy`
 - `POST /api/screen/helix`
 - `POST /api/screen/happy`
+- `GET /api/oc-commands`, `POST /api/oc-commands/run` (OpenCreator commands, run by the Creator's API Server)
+- `GET /api/creator-job`, `POST /api/creator-job/input` (output of the running command)
 
 ### Creator 5 — API Server
 
