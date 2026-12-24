@@ -479,10 +479,12 @@
 
         const currentScreen = String(data.creator.screen || "").toLowerCase();
 
-        for (const screen of ["grumpy", "helix"]) {
-            const label = screen === "grumpy"
-                ? "Switch to Grumpy"
-                : "Switch to Helix";
+        for (const screen of ["grumpy", "helix", "happy"]) {
+            const label = {
+                grumpy: "Switch to Grumpy",
+                helix: "Switch to Helix",
+                happy: "Switch to Happy"
+            }[screen];
 
             const button = el("button", "oc-control-button", label);
             button.type = "button";

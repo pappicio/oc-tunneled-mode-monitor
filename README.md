@@ -317,6 +317,7 @@ Dashboard API:
 - `POST /api/synchronization/<item>`
 - `POST /api/screen/grumpy`
 - `POST /api/screen/helix`
+- `POST /api/screen/happy`
 
 ### Creator 5 — API Server
 

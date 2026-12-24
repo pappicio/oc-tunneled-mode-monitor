@@ -514,6 +514,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         screen_routes = {
             "/api/screen/grumpy": "grumpy",
             "/api/screen/helix": "helix",
+            "/api/screen/happy": "happy",
         }
 
         screen = screen_routes.get(path)

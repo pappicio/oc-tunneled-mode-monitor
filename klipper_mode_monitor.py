@@ -1487,7 +1487,8 @@ class OpenCreatorHandler(FirmwareResHandler):
         if (
             path.startswith("/api/synchronization/")
             or path.startswith("/api/sbc-plugins/")
-            or path in ("/api/screen/grumpy", "/api/screen/helix", "/api/go-soc")
+            or path in ("/api/screen/grumpy", "/api/screen/helix",
+                        "/api/screen/happy", "/api/go-soc")
         ):
             if not self.check_access():
                 return
