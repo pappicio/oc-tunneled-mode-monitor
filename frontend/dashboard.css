@@ -387,7 +387,7 @@ body {
 }
 
 /* Plugin cards, same shape as OpenCreator Commander  */
-#oc-plugins { display: block !important; }
+#oc-plugins, #oc-soc-plugins { display: block !important; }
 .oc-pl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0 14px; }
 .oc-pl-button { padding: 9px 14px; border: 1px solid #2d3745; border-radius: 6px; background: #1f2733; color: #e5e7eb; font: inherit; cursor: pointer; }
 .oc-pl-button.primary { background: #3487e8; border-color: #3487e8; color: #fff; }
@@ -518,3 +518,6 @@ a.oc-pl-button { display: inline-block; text-decoration: none; }
 .oc-command-form { display: flex; flex-direction: column; gap: 10px; }
 .oc-command-form p { margin: 0; }
 .oc-command-form small { color: #94a3b8; overflow-wrap: anywhere; }
+.oc-pl-warning { color: #ffb15c !important; }
+#oc-soc-plugins .oc-pl-install { margin-bottom: 14px; }
+.oc-login-field { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: #cbd5e1; }

@@ -351,6 +351,13 @@ def current_user():
     return pwd.getpwuid(os.getuid()).pw_name
 
 
+def check_user(user):
+    """The jobs run as the monitor's own user, with its sudo: another one cannot be used."""
+    if user in (None, "", current_user()):
+        return None
+    return "The Mode Monitor runs as user %s on the SBC: use that one" % current_user()
+
+
 def check_password(password):
     """None if it is the password of the user running the monitor, else the error."""
     if not isinstance(password, str) or not password or "\n" in password or "\0" in password:
@@ -391,8 +398,14 @@ def print_state():
     try:
         if moonraker_get("/server/info").get("klippy_state") != "ready":
             return "idle"
-        st = moonraker_get("/printer/objects/query?print_stats")["status"]["print_stats"]["state"]
-        return "busy" if st in ("printing", "paused") else "idle"
+        status = moonraker_get("/printer/objects/query?print_stats&pause_resume&idle_timeout&manual_probe")["status"]
+        if status["print_stats"]["state"] in ("printing", "paused") or (status.get("pause_resume") or {}).get("is_paused"):
+            return "busy"
+        # "Printing" also while Klipper runs any G-code (homing, calibrations, macros...);
+        # manual_probe is waiting for the user in a Z calibration
+        if (status.get("idle_timeout") or {}).get("state") == "Printing" or (status.get("manual_probe") or {}).get("is_active"):
+            return "working"
+        return "idle"
     except (OSError, ValueError, KeyError, TypeError):
         return "unknown"
 
@@ -433,6 +446,10 @@ def job_script(action, target):
         return None, "Unknown plugin"
     if action == "update":
         return "set -e\necho '>>> oc-plugin update %s'\n%s update %s\n" % (plugin["id"], ocp, q(plugin["id"])), None
+    if action in ("remove", "remove-all"):
+        keep = " --keep-data" if action == "remove" else ""
+        return "set -e\necho '>>> oc-plugin remove %s%s'\n%s remove %s%s\n" % (
+            plugin["id"], keep, ocp, q(plugin["id"]), keep), None
     if action == "force-update":
         return ("set -e\necho '>>> discarding local changes in %(p)s'\n"
                 "git -C %(path)s checkout -- .\n"
@@ -455,6 +472,8 @@ def start_job(action, target, password, force=False):
         state = print_state()
         if state == "busy":
             return {"success": False, "error": "Print in progress or paused: blocked (Klipper/Moonraker may restart)"}
+        if state == "working":
+            return {"success": False, "error": "Klipper is busy (calibration, homing or a macro): try again when it is idle"}
         if state == "unknown" and not force:
             return {"success": False, "need_force": True, "error": "Cannot read the print state"}
 

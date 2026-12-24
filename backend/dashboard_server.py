@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import URLError, HTTPError
 from urllib.parse import quote, unquote, urlsplit, parse_qs
-from plugins import (collect_plugins, discover_local_plugin_links, check_password,
+from plugins import (collect_plugins, discover_local_plugin_links, check_password, check_user,
                      start_job, job_status, job_input)
 from urllib.request import Request, urlopen
 
@@ -324,10 +324,11 @@ def read_body(handler):
 
 # OpenCreator's commands live on the Creator: its API Server lists and runs them.
 CREATOR_GET = {"/api/oc-commands": "/api/oc-commands", "/api/creator-job": "/api/plugin-job"}
-CREATOR_POST = {"/api/oc-commands/run": "/api/oc-commands/run", "/api/creator-job/input": "/api/plugin-job/input"}
+CREATOR_REPORT = "/api/creator-plugins"   # the Creator's plugins; ?check=1 asks every repository
+CREATOR_POST = {"/api/creator-job": "/api/plugin-job", "/api/oc-commands/run": "/api/oc-commands/run", "/api/creator-job/input": "/api/plugin-job/input"}
 
 
-def forward_to_creator(handler, path, body=None):
+def forward_to_creator(handler, path, body=None, timeout=10):
     """Pass a request on, and the answer back as it is (errors too)."""
     headers = {}
     if body is not None:
@@ -336,9 +337,9 @@ def forward_to_creator(handler, path, body=None):
         if handler.headers.get("X-OC-Update") == "1":
             headers["X-OC-Update"] = "1"
     request = Request(CREATOR_API + path, headers=headers,
-                      data=None if body is None else json.dumps(body).encode("utf-8"))
+                      data=None if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8"))
     try:
-        with urlopen(request, timeout=10) as response:
+        with urlopen(request, timeout=timeout) as response:
             status, data = response.status, response.read()
     except HTTPError as exc:
         status, data = exc.code, exc.read()
@@ -368,6 +369,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.send_header("Location", f"http://{CREATOR_NAME}:8765/go_soc")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
+            return
+
+        if path == CREATOR_REPORT:
+            check = parse_qs(parsed_url.query).get("check", ["0"])[0] == "1"
+            forward_to_creator(self, "/api/plugins/report" + ("?check=1" if check else ""), timeout=240 if check else 30)
             return
 
         if path in CREATOR_GET:
@@ -474,10 +480,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
             # The custom header blocks requests forged by other web pages.
             if self.headers.get("X-OC-Update") != "1":
                 result = {"success": False, "error": "Forbidden"}
-            elif action not in ("pm-install", "pm-update", "update", "force-update", "install-url"):
+            elif action not in ("pm-install", "pm-update", "update", "force-update", "install-url", "remove", "remove-all"):
                 result = {"success": False, "error": "Unknown action"}
             else:
-                error = check_password(password)
+                error = check_user(body.get("user")) or check_password(password)
                 if error:
                     result = {"success": False, "error": error}
                 else:

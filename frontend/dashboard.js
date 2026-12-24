@@ -7,6 +7,7 @@
     const LINKS_API = new URL("/api/plugin-links", document.currentScript.src).href;
     const COMMANDS_API = new URL("/api/oc-commands", document.currentScript.src).href;
     const CREATOR_JOB_API = new URL("/api/creator-job", document.currentScript.src).href;
+    const SOC_PLUGINS_API = new URL("/api/creator-plugins", document.currentScript.src).href;
     let pluginLinks = [];
     const SYNC_API = new URL("/api/synchronization", document.currentScript.src).href;
     let panel;
@@ -144,30 +145,70 @@
         return { back, box };
     }
 
-    // Resolves with the password, or null if cancelled.
-    function askPassword(title, text) {
-        const user = pluginData?.user || "pi";
+    // Remove: keeps the plugin's saved data unless told otherwise. Resolves "remove", "remove-all" or null.
+    function askRemove(name, text) {
+        return new Promise(resolve => {
+            const { back, box } = modal(`Remove ${name}?`);
+            if (text) box.appendChild(el("p", "", text));
+            const line = el("label", "oc-term-hide");
+            const all = el("input");
+            all.type = "checkbox";
+            line.append(all, document.createTextNode(" also delete its saved settings and data"));
+            box.appendChild(line);
+            const actions = el("div", "oc-pl-actions");
+            const add = (label, cls, value) => {
+                const node = el("button", cls, label);
+                node.type = "button";
+                node.addEventListener("click", () => { back.remove(); resolve(value()); });
+                actions.appendChild(node);
+            };
+            add("Remove", "oc-pl-button danger", () => all.checked ? "remove-all" : "remove");
+            add("Cancel", "oc-pl-button", () => null);
+            box.appendChild(actions);
+        });
+    }
+
+    // User (the suggested one between brackets, unless another is typed) and password.
+    // Resolves with { user, password }, or null if cancelled.
+    function askLogin(title, text, where, suggested, error) {
         return new Promise(resolve => {
             const { back, box } = modal(title);
-            const form = el("form", "oc-modal-form");
-            form.appendChild(el("p", "", text));
-            const input = el("input", "oc-modal-input");
-            input.type = "password";
-            input.placeholder = `password of user "${user}" on the SBC (sudo)`;
-            input.autocomplete = "current-password";
-            input.required = true;
-            form.appendChild(el("small", "oc-modal-user", `SBC user: ${user}`));
-            form.appendChild(input);
+            const form = el("form", "oc-command-form");
+            const lines = el("p", "", text);
+            lines.style.whiteSpace = "pre-wrap";
+            form.appendChild(lines);
+            if (error) form.appendChild(el("p", "oc-bad", error));
+            form.appendChild(el("small", "", where));
+            const field = (label, type, hint, complete) => {
+                const line = el("label", "oc-login-field", label);
+                const input = el("input", "oc-modal-input");
+                input.type = type;
+                input.placeholder = hint;
+                input.autocomplete = complete;
+                line.appendChild(input);
+                form.appendChild(line);
+                return input;
+            };
+            const user = field(`User [${suggested}]`, "text", suggested, "off");
+            user.spellcheck = false;
+            user.autocapitalize = "none";
+            const password = field("Password", "password", "", "current-password");
+            password.required = true;
             const close = value => { back.remove(); resolve(value); };
-            const actions = el("div", "oc-modal-actions");
-            actions.appendChild(button("Cancel", "oc-pl-button", () => close(null)));
+            const actions = el("div", "oc-pl-actions");
             const ok = el("button", "oc-pl-button primary", "Confirm");
             ok.type = "submit";
-            actions.appendChild(ok);
+            const cancel = el("button", "oc-pl-button", "Cancel");
+            cancel.type = "button";
+            cancel.addEventListener("click", () => close(null));
+            actions.append(ok, cancel);
             form.appendChild(actions);
-            form.addEventListener("submit", event => { event.preventDefault(); close(input.value); });
+            form.addEventListener("submit", event => {
+                event.preventDefault();
+                close({ user: user.value.trim() || suggested, password: password.value });
+            });
             box.appendChild(form);
-            input.focus();
+            password.focus();
         });
     }
 
@@ -188,17 +229,18 @@
 
     // Install / update: asks the password, runs a job on the SBC and shows its log.
     async function runAction(title, question, path, body = {}) {
-        const password = await askPassword(title, question);
-        if (password === null) return;
+        const login = await askLogin(title, question, "Account of the SBC the Mode Monitor runs as (sudo). It is not stored.",
+            pluginData?.user || "pi", "");
+        if (!login) return;
         setBusy(true, `${title}…`);
         try {
-            let result = await postAction(path, { ...body, password });
+            let result = await postAction(path, { ...body, ...login });
             if (result.need_force) {
                 if (!window.confirm("The print state cannot be read.\nAre you sure the printer is not printing?")) {
                     setBusy(false);
                     return;
                 }
-                result = await postAction(path + (path.includes("?") ? "&" : "?") + "force=1", { ...body, password });
+                result = await postAction(path + (path.includes("?") ? "&" : "?") + "force=1", { ...body, ...login });
             }
             if (!result.success) throw new Error(result.error || "Failed");
             showJobLog(title, result.job);
@@ -217,7 +259,7 @@
 
     // The job runs in a terminal on the SBC: its output shows here, answers are typed below.
     // job null: the one running on the Creator (its commands).
-    function showJobLog(title, job) {
+    function showJobLog(title, job, done) {
         const { back, box } = modal(title);
         box.classList.add("oc-term-box");
         const status = el("p", "", "Running…");
@@ -241,7 +283,10 @@
             if (running && !window.confirm(`The job is still running on the ${job ? "SBC" : "Creator"}.\nClose this window anyway? (it keeps running)`)) return;
             closed = true;
             back.remove();
-            if (!job) return;
+            if (!job) {
+                if (done) done();
+                return;
+            }
             setBusy(false);
             checkPlugins(false);
         });
@@ -386,6 +431,13 @@
                 add("Force Update", "oc-pl-button danger", () => runAction(`Force update ${p.name}`,
                     `Discards the local changes to the tracked files of ${p.id}, then oc-plugin update. Untracked files (settings, data) are kept.`,
                     "force-update/" + encodeURIComponent(p.id)));
+            add("Remove", "oc-pl-button danger", async () => {
+                const action = await askRemove(p.name, p.id === "oc-tunneled-mode-monitor"
+                    ? "This is the Mode Monitor itself: this page will stop working." : "");
+                if (action) runAction(`Remove ${p.name}`, `oc-plugin remove ${p.id}` +
+                    (action === "remove" ? " (settings and data kept)" : ", with its settings and data"),
+                    `${action}/${encodeURIComponent(p.id)}`);
+            });
         }
         card.appendChild(actions);
         return card;
@@ -397,7 +449,7 @@
         const typing = document.activeElement && document.activeElement.id === "oc-pl-url"
             ? document.activeElement.selectionStart : urlCaret;
         urlCaret = null;
-        block.replaceChildren(el("h3", "", "Plugins"));
+        block.replaceChildren(el("h3", "", "SBC Plugins"));
 
         // where the plugins are, and install by URL
         const intro = el("div", "oc-pl-intro");
@@ -460,10 +512,253 @@
         block.appendChild(grid);
     }
 
+    // ---- SOC Plugins: the ones on the Creator, through its API Server ----
+    const SOC_FILTERS = [
+        ["all", "All", () => true],
+        ["inst", "Installed", p => p.installed],
+        ["upd", "To update", p => p.update === "update"],
+        ["out", "Not in catalog", p => p.installed && !p.catalog],
+        ["avail", "Available", p => !p.installed],
+        ["broken", "Broken", p => p.state === "BROKEN"],
+        ["down", "Stopped", p => (p.services || []).some(x => x.state !== "running")]
+    ];
+    let socReport = null;
+    let socFilter = "all";
+    let socBusy = false;
+    let socMessage = "";
+    let socTried = 0;
+    let socDraft = "";
+    let socCaret = null;
+
+    function fmtRam(kb) {
+        if (kb == null || !isFinite(kb)) return "";
+        return kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} kB`;
+    }
+
+    function socCard(plugin) {
+        const card = el("article", "oc-pl-card");
+        const badges = el("div", "oc-pl-badges");
+        const badge = (text, color) =>
+            badges.appendChild(el("span", `oc-pl-badge ${color}`, text));
+        if (!plugin.installed) {
+            badge("Not installed", "blue");
+            if (plugin.official) badge("Official", "green");
+            if (plugin.compatible === false)
+                badge(`Only ${(plugin.modes || "").replace(/"/g, "").replace(/sbc/, "tunneled")}`, "gray");
+        } else {
+            badge(plugin.state, plugin.state === "BROKEN" ? "red"
+                : plugin.state === "enabled" ? "green" : "gray");
+            if (!plugin.catalog) badge("Not in catalog", "orange");
+            if (plugin.otherOrigin) badge("Different origin", "orange");
+            if (plugin.update === "ok") badge("Up to date", "green");
+            if (plugin.update === "update") badge("Update available", "orange");
+            if (plugin.update === "ahead") badge("Local ahead", "blue");
+            if (plugin.update === "unknown") badge("Cannot check", "gray");
+            if (plugin.dirty) badge("Modified locally", "red");
+            for (const sv of plugin.services || []) {
+                const label = { running: "Running", crashing: "Crashing", stopped: "Stopped", disabled: "Disabled" }[sv.state] || sv.state;
+                const b = badge((plugin.services.length > 1 ? sv.name + ": " : "") + label,
+                    sv.state === "running" ? "green" : sv.state === "disabled" ? "gray" : "red");
+                if (sv.detail) b.title = sv.detail;
+            }
+        }
+        card.appendChild(el("h4", "", plugin.name));
+        card.appendChild(badges);
+        card.appendChild(el("p", "", plugin.description || ""));
+        card.appendChild(el("small", "", plugin.installed
+            ? [plugin.id, `v${plugin.version}`, plugin.commit].filter(Boolean).join(" · ")
+            : plugin.id));
+        card.appendChild(el("small", "", plugin.url || "Local only"));
+        if (plugin.installed) {
+            const own = fmtRam(plugin.ramKb);
+            const line = el("small", "oc-pl-ram", own ? `RAM ${own}` : "RAM: not running");
+            card.appendChild(line);
+            if (plugin.ramKb != null && plugin.ramTreeKb != null && plugin.ramTreeKb > plugin.ramKb + 256) {
+                card.appendChild(el("small", "oc-pl-ram", `RAM with libraries and launched processes ${fmtRam(plugin.ramTreeKb)}`));
+            }
+            for (const sv of plugin.services || []) if (sv.state === "crashing" && sv.detail)
+                card.appendChild(el("p", "oc-pl-warning", `${sv.name}: ${sv.detail}`));
+        }
+        const actions = el("div", "oc-pl-actions");
+        if (/^https?:\/\//i.test(plugin.open_link || "")) {
+            const open = el("a", "oc-pl-button primary", "Open");
+            open.href = plugin.open_link;
+            open.target = "_blank";
+            open.rel = "noopener noreferrer";
+            actions.appendChild(open);
+        }
+        const add = (label, cls, title, question, body) => {
+            const b = el("button", cls, label);
+            b.type = "button";
+            b.disabled = socBusy;
+            b.addEventListener("click", () => runSoc(title, question, body));
+            actions.appendChild(b);
+        };
+        if (!plugin.installed && plugin.note) card.appendChild(el("p", "oc-pl-note", plugin.note));
+        if (!plugin.installed && plugin.author) card.appendChild(el("small", "", `By ${plugin.author}`));
+        if (!plugin.installed) {
+            if (plugin.compatible !== false) add("Install", "oc-pl-button primary", `Install ${plugin.name}`, `oc-plugin install ${plugin.id}`,
+                { action: "install", id: plugin.id });
+        } else {
+            if (plugin.update === "update")
+                add("Update", "oc-pl-button primary", `Update ${plugin.name}`, `oc-plugin update ${plugin.id}`,
+                    { action: "update", id: plugin.id });
+            if (plugin.dirty)
+                add("Force Update", "oc-pl-button danger", `Force update ${plugin.name}`,
+                    `Discards the local changes to the tracked files of ${plugin.id}, then oc-plugin update. Untracked files (settings, data) are kept.`,
+                    { action: "force-update", id: plugin.id });
+            const remove = el("button", "oc-pl-button danger", "Remove");
+            remove.type = "button";
+            remove.disabled = socBusy;
+            remove.addEventListener("click", async () => {
+                const action = await askRemove(plugin.name, plugin.id === "api-server"
+                    ? "This is the API Server itself: the SOC part of this page will stop working." : "");
+                if (action) runSoc(`Remove ${plugin.name}`, `oc-plugin remove ${plugin.id}` +
+                    (action === "remove" ? " (settings and data kept)" : ", with its settings and data"), { action, id: plugin.id });
+            });
+            actions.appendChild(remove);
+        }
+        if (actions.childNodes.length) card.appendChild(actions);
+        return card;
+    }
+
+    function drawSoc() {
+        const block = document.getElementById("oc-soc-plugins");
+        if (!block) return;
+        const typing = document.activeElement && document.activeElement.id === "oc-soc-url"
+            ? document.activeElement.selectionStart : socCaret;
+        socCaret = null;
+        block.replaceChildren(el("h3", "", "SOC Plugins"));
+
+        const bar = el("div", "oc-pl-bar");
+        for (const [label, check] of [["↻ Reload", false], ["Check for updates", true]]) {
+            const node = button(label, check ? "oc-pl-button primary" : "oc-pl-button", () => loadSoc(check));
+            node.disabled = socBusy;
+            bar.appendChild(node);
+        }
+        bar.appendChild(el("span", "oc-pl-message", socMessage));
+        block.appendChild(bar);
+        if (!socReport) return;
+
+        const form = el("form", "oc-pl-install");
+        const url = el("input", "oc-modal-input");
+        url.type = "url";
+        url.id = "oc-soc-url";
+        url.placeholder = "https://github.com/user/plugin";
+        url.required = true;
+        url.value = socDraft;
+        url.addEventListener("input", () => { socDraft = url.value; });
+        const go = el("button", "oc-pl-button primary", "Install on the SOC");
+        go.type = "submit";
+        go.disabled = socBusy;
+        form.append(url, go);
+        form.addEventListener("submit", async event => {
+            event.preventDefault();
+            const value = url.value.trim();
+            if (!/^https:\/\/[A-Za-z0-9.-]+\/[A-Za-z0-9._~\/-]+$/.test(value)) {
+                window.alert("Use a git URL like https://github.com/user/plugin");
+                return;
+            }
+            if (await runSoc("Install plugin on the SOC", `oc-plugin install ${value}`, { action: "install-url", url: value })) socDraft = "";
+        });
+        block.appendChild(form);
+        if (typing !== null) { url.focus(); url.setSelectionRange(typing, typing); }
+
+        const tiles = el("div", "oc-pl-tiles");
+        for (const [key, label, test] of SOC_FILTERS) {
+            const tile = button("", key === socFilter ? "oc-pl-tile active" : "oc-pl-tile", () => {
+                socFilter = key;
+                drawSoc();
+            });
+            const count = key === "upd" && !socReport.checked ? "?" : socReport.plugins.filter(test).length;
+            tile.append(el("strong", "", String(count)), el("small", "", label));
+            tiles.appendChild(tile);
+        }
+        block.appendChild(tiles);
+
+        const grid = el("div", "oc-pl-grid");
+        const test = SOC_FILTERS.find(item => item[0] === socFilter)[2];
+        socReport.plugins.filter(test).forEach(plugin => grid.appendChild(socCard(plugin)));
+        block.appendChild(grid);
+    }
+
+    async function loadSoc(check) {
+        if (socBusy) return;
+        socBusy = true;
+        socTried = Date.now();
+        socMessage = check ? "Checking repositories…" : "Loading…";
+        drawSoc();
+        try {
+            const response = await fetch(SOC_PLUGINS_API + (check ? "?check=1" : ""), { cache: "no-store" });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+            socReport = data;
+            socMessage = data.catalogOk ? "" : "Catalog not readable";
+        } catch (error) {
+            socMessage = `API Server on the Creator: ${error.message}`;
+        }
+        socBusy = false;
+        drawSoc();
+    }
+
+    // Plugins are installed and removed only with the Creator's SSH account; updates just ask to confirm.
+    let socUser = "opencreator";
+    // Asks the login until it is right (or cancelled: null), then returns the server's answer.
+    async function postWithLogin(title, text, action, post) {
+        const updating = action === "update" || action === "force-update";
+        if (updating && !window.confirm(text)) return null;
+        let error = "", force = {};
+        for (;;) {
+            const login = updating ? {} : await askLogin(title, text, "SSH account of the Creator (SOC). It is not stored.", socUser, error);
+            if (!login) return null;
+            if (login.user) socUser = login.user;       // suggested again next time
+            let result = await post({ ...login, ...force });
+            if (result.need_force) {
+                if (!window.confirm("The print state cannot be read.\nAre you sure the printer is not printing?")) return null;
+                force = { force: "1" };
+                result = await post({ ...login, ...force });
+            }
+            if (updating || !result.need_login) return result;
+            error = result.error;
+        }
+    }
+
+    // true if the job was started
+    async function runSoc(title, question, body) {
+        const post = async extra => {
+            const response = await fetch(CREATOR_JOB_API, {
+                method: "POST",
+                headers: { "X-OC-Update": "1", "Content-Type": "application/json" },
+                body: JSON.stringify({ ...body, ...extra })
+            });
+            return response.json();
+        };
+        const self = body.id === "api-server"
+            ? "\n\nThis is the API Server itself: it stops until the end, so answers cannot be passed on in the meantime." : "";
+        try {
+            const result = await postWithLogin(title, question + self, body.action, post);
+            if (!result) return false;
+            const again = !result.success && /still running/.test(result.error || "");
+            if (!result.success && !again) throw new Error(result.error || "Failed");
+            showJobLog(again ? "Running job" : title, null, () => loadSoc(false));
+            return !again;
+        } catch (error) {
+            window.alert(error.message);
+            return false;
+        }
+    }
+
+    function renderSocPlugins(parent) {
+        section(parent, "SOC Plugins").id = "oc-soc-plugins";
+        drawSoc();
+        // the Creator may be off: asked again now and then
+        if (!socReport && !socBusy && Date.now() - socTried > 20000) loadSoc(false);
+    }
+
     function renderPlugins(parent, data) {
         // keep the GitHub results while the dashboard refreshes every 5 s
         if (data && !pluginBusy) pluginData = data;
-        section(parent, "Plugins").id = "oc-plugins";
+        section(parent, "SBC Plugins").id = "oc-plugins";
         drawPlugins();
     }
 
@@ -964,6 +1259,7 @@
         const content = document.getElementById("oc-dashboard-content");
         const active = document.activeElement;
         urlCaret = active && active.id === "oc-pl-url" ? active.selectionStart : null;
+        socCaret = active && active.id === "oc-soc-url" ? active.selectionStart : null;
         content.replaceChildren();
 
         renderPluginLinks(content, pluginLinks);
@@ -1031,6 +1327,7 @@
         }
 
         renderPlugins(content, pluginsData);
+        renderSocPlugins(content);
 
         content.appendChild(el(
             "div", "oc-footer",

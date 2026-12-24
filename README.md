@@ -319,6 +319,7 @@ Dashboard API:
 - `POST /api/screen/helix`
 - `POST /api/screen/happy`
 - `GET /api/oc-commands`, `POST /api/oc-commands/run` (OpenCreator commands, run by the Creator's API Server)
+- `GET /api/creator-plugins` (`?check=1` looks for updates), `POST /api/creator-job` (install, update, force update, remove on the Creator, run by its API Server)
 - `GET /api/creator-job`, `POST /api/creator-job/input` (output of the running command)
 
 ### Creator 5 — API Server
@@ -435,7 +436,14 @@ The **Plugins** section lists the real OpenCreator plugins installed on the SBC 
 - **Check for updates** checks GitHub for all of them (also once after the monitor starts). A plugin installed from a git URL is a git checkout: its commits are compared with GitHub. A plugin folder without git is checked through `repo` (or `homepage`) in its manifest, comparing the `version` with the manifest on GitHub.
 - Filters: All, Up to date, To update, Local changes, Unreachable.
 
-Install and update ask the password of the SBC user the monitor runs as (e.g. `pi`; the dialog shows it). It is checked with `unix_chkpwd`, then the action runs as a separate systemd unit (`oc-plugin-job`) so it survives when `oc-plugin` restarts this monitor. Blocked while printing or paused.
+Install and update ask the password of the SBC user the monitor runs as (e.g. `pi`; the dialog suggests it, and another one is refused because the jobs run as that user). It is checked with `unix_chkpwd`, then the action runs as a separate systemd unit (`oc-plugin-job`) so it survives when `oc-plugin` restarts this monitor. Blocked while printing or paused.
+
+The Dashboard has two lists with the same buttons (Open, Update, Force Update, Remove, Install):
+
+- **SBC Plugins**: the ones in `~/printer_data/plugins` on this host.
+- **SOC Plugins**: the ones on the Creator, installed and available in the catalog, through its API Server (1.20.1 or later).
+
+Nothing can be installed, updated or removed while a print is running or paused, nor while Klipper is busy (calibration, homing, any macro): these operations can restart Klipper or Moonraker. **Remove** keeps the plugin's saved data unless the box is ticked. Installing and removing ask user and password: the SBC user for SBC Plugins, an SSH account of the Creator for SOC Plugins. Updating asks them for SBC Plugins only, whose scripts need `sudo`.
 
 The job runs **in a terminal** (a pseudo-terminal made with util-linux `script`), exactly like over SSH, and the job window **is that terminal**:
 

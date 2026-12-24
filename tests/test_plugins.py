@@ -104,6 +104,19 @@ check("install by URL", e is None and "oc-plugin install https://github.com/papp
 for bad in ["https://x/$(id)", "http://github.com/a/b", "https://github.com/a/../b", "https://github.com/a/b;id", "file:///etc", ""]:
     check("bad URL refused: %r" % bad, P.job_script("install-url", bad)[0] is None)
 check("unknown plugin refused", P.job_script("update", "nope")[1] == "Unknown plugin")
+s, e = P.job_script("remove", "aaa-first")
+check("remove keeps the data", e is None and "oc-plugin remove aaa-first --keep-data" in s)
+s, e = P.job_script("remove-all", "aaa-first")
+check("remove-all", e is None and "\noc-plugin remove aaa-first\n" in s)
+check("remove: unknown plugin", P.job_script("remove", "nope")[1] == "Unknown plugin")
+_get = P.moonraker_get
+for want, st in (("idle", {}), ("busy", {"print_stats": {"state": "printing"}}), ("busy", {"print_stats": {"state": "paused"}}),
+                 ("working", {"idle_timeout": {"state": "Printing"}}), ("working", {"manual_probe": {"is_active": True}}),
+                 ("idle", {"idle_timeout": {"state": "Ready"}, "manual_probe": {"is_active": False}})):
+    P.moonraker_get = lambda path, st=st: {"klippy_state": "ready"} if "info" in path else \
+        {"status": {"print_stats": {"state": "standby"}, **st}}
+    check("print state %s %s" % (want, st), P.print_state() == want)
+P.moonraker_get = _get
 check("unknown action refused", P.job_script("rm", "aaa-first")[1] == "Unknown action")
 s, e = P.job_script("pm-install", "")
 check("manager install clones and runs install.sh", "git clone https://github.com/pappicio/oc-plugin-manager-for-SBC-" in s and "install.sh" in s)
