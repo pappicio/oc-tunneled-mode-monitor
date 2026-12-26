@@ -46,7 +46,7 @@ case "${1:-any}" in any|"$SIDE") ;; *) exit 0 ;; esac
 if ( : < /dev/tty > /dev/tty ) 2>/dev/null; then TTY=1; else TTY=0; fi
 
 # oc-plugin shows the output of the scripts only at the end: what must be seen now goes to the terminal
-say() { if [ "$TTY" = 1 ]; then printf '%s\n' "$*" > /dev/tty; fi; printf '%s\n' "$*"; }
+say() { if [ "$TTY" = 1 ]; then printf '%s\n' "$*" > /dev/tty; [ ! -t 1 ] || return 0; fi; printf '%s\n' "$*"; }
 ask() {
     if [ -n "$2" ]; then printf '%s [%s]: ' "$1" "$2" > /dev/tty; else printf '%s: ' "$1" > /dev/tty; fi
     ANSWER=""; read -r ANSWER < /dev/tty || ANSWER=""

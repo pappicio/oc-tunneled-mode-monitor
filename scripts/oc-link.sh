@@ -34,7 +34,7 @@ else
     PEER_NAME="Creator 5 (SoC)"; PEER_MDNS=opencreatorsoc.local; PEER_USER=opencreator
 fi
 if ( : < /dev/tty > /dev/tty ) 2>/dev/null; then :; else exit 0; fi
-say() { printf '%s\n' "$*" > /dev/tty; printf '%s\n' "$*"; }
+say() { printf '%s\n' "$*" > /dev/tty; [ -t 1 ] || printf '%s\n' "$*"; }
 ask() { printf '%s [%s]: ' "$1" "$2" > /dev/tty; ANSWER=""; read -r ANSWER < /dev/tty || ANSWER=""; [ -n "$ANSWER" ] || ANSWER="$2"; }
 ocp() { if [ "$SIDE" = soc ]; then sh "$OCP" "$@"; else "$OCP" "$@"; fi; }
 
