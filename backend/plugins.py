@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""OpenCreator plugins installed on the SBC (oc-plugin, ~/printer_data/plugins) and the
-OC plugin manager for SBC itself, for the Dashboard: list, GitHub check, update, install.
+"""OpenCreator plugins installed on the SBC (oc-plugin) and its plugin manager (OpenCreator's own,
+from opencreator-tunnel, or the OC plugin manager for SBC), for the Dashboard: list, GitHub check, update, install.
 
 Actions that may use sudo run as a separate systemd unit (it survives when oc-plugin
 restarts this monitor) with the user's password, which stays in a RAM file only while
@@ -22,13 +22,29 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 
-PLUGINS_DIR = Path(os.environ.get("OC_PLUGINS_DIR") or Path.home() / "printer_data" / "plugins")
 MANIFEST = "opencreator-plugin.json"
+
+
+def plugins_dir():
+    """The folder oc-plugin uses: ~/opencreator-plugins with OpenCreator's own manager, unless told otherwise,
+    ~/printer_data/plugins with ours. Whichever it is, this plugin is in it."""
+    here = Path(__file__).resolve().parents[1]
+    if os.environ.get("OC_PLUGINS_DIR"):
+        return Path(os.environ["OC_PLUGINS_DIR"])
+    if here.name == "oc-tunneled-mode-monitor" and here.parent.name in ("plugins", "opencreator-plugins"):
+        return here.parent
+    return Path.home() / "printer_data" / "plugins"
+
+
+PLUGINS_DIR = plugins_dir()
 PM_ID = "oc-plugin-manager-for-SBC"
 PM_NAME = "OC plugin manager for SBC"
 PM_URL = "https://github.com/pappicio/oc-plugin-manager-for-SBC-"
 PM_DIR = Path.home() / "oc-plugin-manager-for-SBC"
 PM_APP = Path.home() / "oc-plugin-manager"
+TUNNEL_DIR = Path.home() / "opencreator-tunnel"
+TUNNEL_URL = "https://github.com/FlashForge-C5-Modding-Group/opencreator-tunnel"
+OFFICIAL_MARK = "Written by OpenCreator's pi/plugin-manager/install.sh"
 MDNS_ID = "oc-tunneled-mdns"
 OWNER_URL = "https://github.com/pappicio?tab=repositories"
 CACHE_SECONDS = 600
@@ -155,6 +171,14 @@ def oc_plugin_bin():
     return None
 
 
+def official_manager():
+    """OpenCreator's own oc-plugin for the SBC: opencreator-updater updates it, not us."""
+    try:
+        return OFFICIAL_MARK in Path(oc_plugin_bin() or "/nonexistent").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+
+
 def open_link(manifest):
     link = manifest.get("open_link") if isinstance(manifest, dict) else None
     if isinstance(link, str) and re.fullmatch(r"https?://[^\s<>\"']+", link.strip()):
@@ -183,6 +207,11 @@ def pm_item():
             "open_link": None, "branch": None, "local_commit": None, "dirty": False, "git": False}
     for k in REMOTE_KEYS:
         item.setdefault(k, None)
+    item["official"] = official_manager()
+    if item["official"]:       # same id: other plugins look for it to know that there is an oc-plugin
+        item.update(name="OpenCreator plugin manager", author="OpenCreator", repository=TUNNEL_URL, path=str(TUNNEL_DIR),
+                    description="OpenCreator's own oc-plugin for the SBC. It updates with opencreator-updater.")
+        return item
     g = git_item(PM_DIR) if PM_DIR.is_dir() else None
     if g:
         item.update(g, git=True, repository=g["origin"] or PM_URL)
@@ -274,6 +303,8 @@ def plugin_items():
 
 
 def check_remote(item):
+    if item.get("official"):
+        return
     repo = github_repository(item.get("repository") or "")
     if not repo:
         item.update(remote_reachable=None, no_repo=True, error=None)
@@ -426,6 +457,12 @@ def job_script(action, target):
     q = shlex.quote
     ocp = "oc-plugin"
     if action in ("pm-install", "pm-update"):
+        if official_manager():
+            return None, "This oc-plugin is OpenCreator's own: it updates with opencreator-updater"
+        cart = TUNNEL_DIR / "pi" / "plugin-manager" / "install.sh"
+        if action == "pm-install" and oc_plugin_bin() is None and cart.is_file():
+            keep = "export OC_PLUGINS_DIR=%s\n" % q(str(PLUGINS_DIR)) if plugin_items() else ""
+            return "set -e\n%secho '>>> OpenCreator plugin manager'; sh %s\n" % (keep, q(str(cart))), None
         d = q(str(PM_DIR))
         return ("set -e\n"
                 "if [ -d %(d)s/.git ]; then\n"

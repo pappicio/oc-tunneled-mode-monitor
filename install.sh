@@ -152,7 +152,7 @@ $SUDO systemctl daemon-reload
 log "Checking the oc-tunneled-mdns plugin (mDNS names opencreatorsbc.local / opencreatorsoc.local)..."
 # OC_MDNS_NO_PEER=1: the Creator side is not set up from here (the api-server does it there). Never fatal.
 MDNS_URL="https://github.com/pappicio/oc-tunneled-mdns.git"
-if [ -d "$(dirname "$APP_DIR")/oc-tunneled-mdns" ]; then
+if [ -d "$(dirname "$APP_DIR")/oc-tunneled-mdns" ] || [ -d "$OWNER_HOME/printer_data/plugins/oc-tunneled-mdns" ]; then
     echo "oc-tunneled-mdns already installed."
 elif command -v oc-plugin >/dev/null 2>&1 || [ -x /usr/local/bin/oc-plugin ]; then
     OCP=$(command -v oc-plugin 2>/dev/null || echo /usr/local/bin/oc-plugin)
@@ -164,7 +164,11 @@ fi
 
 if [ "$(id -u)" -ne 0 ]; then
 # Other side (SoC / SBC), mDNS, API Server and Mode Monitor: asks, and installs only what is missing. Never fatal.
+OC_PEER_OUT="$(mktemp)"; OC_PEER_KEEP=1; export OC_PEER_OUT OC_PEER_KEEP      # its answers, for the link below
 sh "$APP_DIR/scripts/oc-peer.sh" sbc "${1:-}" || true
+# OpenCreator's link between the SBC and the printer (oc-plugin link): asks once, tunneled mode only. Never fatal.
+sh "$APP_DIR/scripts/oc-link.sh" || true
+rm -f "$OC_PEER_OUT"
 fi
 
 log "Installation files prepared. oc-plugin will manage service start/stop."

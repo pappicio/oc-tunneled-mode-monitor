@@ -415,7 +415,9 @@
             actions.appendChild(node);
         };
         if (p.kind === "manager") {
-            if (!p.installed) {
+            if (p.official) {
+                // OpenCreator's own: opencreator-updater updates it
+            } else if (!p.installed) {
                 add("Install", "oc-pl-button primary", () => runAction(`Install ${p.name}`,
                     `Clone ${p.repository} into ~/oc-plugin-manager-for-SBC and run its install.sh (it uses sudo).`, "pm-install"));
             } else {

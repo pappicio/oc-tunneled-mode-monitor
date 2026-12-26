@@ -517,5 +517,6 @@ For itself, this plugin also installs or checks:
 - What is already there is never touched. The password goes to `ssh` only and is not stored.
 - **An update** asks for the other machine only if something is missing there.
 - If the other machine is off or the password is wrong, this plugin is installed all the same.
+- The link of OpenCreator between the printer and the SBC ([oc-plugin link](https://opencreatorcfw.github.io/cfw/rpi-klipper/link/)), in tunneled mode only: it asks `Link the printer and the SBC? [Y/n]` once and then does it for you. The key travels over SSH only. API Server and Mode Monitor keep talking to each other in their own way, with or without the link. Later, from the plugin folder: `sh scripts/oc-link.sh --ask`; to undo it: `oc-plugin link --remove` on both.
 - During a print nothing of this is installed. To run the check later, from the plugin folder: `sh scripts/oc-peer.sh`
 - **Uninstalling** removes only this plugin, never the ones in the table.
