@@ -162,6 +162,11 @@ else
     echo "WARNING: oc-plugin not found, oc-tunneled-mdns not installed."
 fi
 
+if [ "$(id -u)" -ne 0 ]; then
+# Other side (SoC / SBC), mDNS, API Server and Mode Monitor: asks, and installs only what is missing. Never fatal.
+sh "$APP_DIR/scripts/oc-peer.sh" sbc "${1:-}" || true
+fi
+
 log "Installation files prepared. oc-plugin will manage service start/stop."
 echo "Project: $APP_DIR"
 echo "User: $OWNER"
