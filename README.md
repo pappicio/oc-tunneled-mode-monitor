@@ -2,6 +2,9 @@
 
 Unified monitoring and dashboard companion for the FlashForge Creator 5 and a Radxa ZERO 3W running Klipper.
 
+> **Disclaimer:** use this plugin at your own risk. The author takes no responsibility for any damage to the printer,
+> to prints, to property or to people caused by using it.
+
 The project combines the Radxa-side Klipper mode monitor and OpenCreator Dashboard in one application, one project directory, one systemd service and one HTTP server.
 
 The Creator 5 communicates with this project through the separate OpenCreator API Server plugin.
