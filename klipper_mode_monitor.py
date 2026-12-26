@@ -1491,7 +1491,7 @@ class OpenCreatorHandler(FirmwareResHandler):
             or path in ("/api/screen/grumpy", "/api/screen/helix",
                         "/api/screen/happy", "/api/go-soc",
                         "/api/oc-commands/run", "/api/creator-job",
-                        "/api/creator-job/input")
+                        "/api/creator-job/input", "/api/oc-setup")
         ):
             if not self.check_access():
                 return

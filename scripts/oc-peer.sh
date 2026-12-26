@@ -137,8 +137,20 @@ if [ "${OC_PEER_KEEP:-}" = 1 ] && ssh -V 2>&1 | grep -q OpenSSH; then
     fi
 fi
 
-# The link of OpenCreator (oc-plugin link): installs on the Creator without SSH. Only plugins of the catalog, as those two.
+# After "oc-plugin link" (OpenCreator's link between the two) no SSH and no password: API Server and Mode Monitor install
+# what is missing on the other machine (their scripts/oc_setup.py), or the link itself does: only plugins of the catalog.
 by_link() {
+    for d in "$PLUGINS" ${PLUGINS_TOO:-}; do
+        for f in "$d/api-server/scripts/oc_setup.py" "$d/oc-tunneled-mode-monitor/scripts/oc_setup.py"; do
+            [ -f "$f" ] && [ -n "$PY" ] && "$PY" -I "$f" check "$P_HOST" 2>/dev/null || continue
+            for id in $(probe "$P_HOST"); do
+                case "$id" in opencreator-mdns|api-server|oc-tunneled-*) ;; *) continue ;; esac
+                say ">>> installing $id on the $PEER_NAME, without SSH: it can take some minutes"
+                "$PY" -I "$f" install "$id" || return 1
+            done
+            return 0
+        done
+    done
     [ "$SIDE" = sbc ] || return 1
     oc-plugin --on printer list >/dev/null 2>&1 || return 1
     for id in $PEER_IDS; do
@@ -268,7 +280,7 @@ if [ "$WANT" = yes ]; then
         say "A print is running on the $PEER_NAME: nothing is installed there now. When it is done: sh $HERE/scripts/oc-peer.sh"
         WANT=skip
     elif by_link && [ "$(probe "$P_HOST")" = complete ]; then
-        say "[OK] $PEER_NAME $P_HOST: completed through the link, without SSH."
+        say "[OK] $PEER_NAME $P_HOST: completed, without SSH."
         WANT=full
     fi
 fi

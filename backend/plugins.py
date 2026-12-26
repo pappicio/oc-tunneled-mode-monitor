@@ -53,7 +53,7 @@ REMOTE_KEYS = ("no_repo", "remote_reachable", "remote_commit", "remote_message",
 
 _lock = threading.Lock()
 _job_lock = threading.Lock()
-_cache = {"time": 0, "plugins": None}
+_cache = {"time": 0, "plugins": None, "stamp": None}
 
 
 # ---- git / GitHub ----------------------------------------------------------------
@@ -317,10 +317,20 @@ def check_remote(item):
         item.update(remote_reachable=True, updates_available=None, error=None)
 
 
+def folder_stamp():
+    """Changes when a plugin is installed, updated or removed, from a shell too."""
+    try:
+        return sorted((f.name, (f / MANIFEST).stat().st_mtime_ns) for f in PLUGINS_DIR.iterdir()
+                      if not f.name.startswith(".") and (f / MANIFEST).is_file())
+    except OSError:
+        return None
+
+
 def collect_plugins(force=False, remote=False):
     now = time.time()
+    stamp = folder_stamp()
     with _lock:
-        if not force and not remote and _cache["plugins"] is not None and now - _cache["time"] < CACHE_SECONDS:
+        if not force and not remote and _cache["plugins"] is not None and _cache["stamp"] == stamp and now - _cache["time"] < CACHE_SECONDS:
             return {"plugins": refresh_services(_cache["plugins"]), "cached": True, "user": current_user(), "owner_url": OWNER_URL,
                     "oc_plugin": oc_plugin_bin() is not None}
         previous = {p["id"]: p for p in (_cache["plugins"] or [])}
@@ -335,7 +345,7 @@ def collect_plugins(force=False, remote=False):
                         if k in old:
                             it[k] = old[k]
         refresh_services(items)
-        _cache.update(time=now, plugins=items)
+        _cache.update(time=now, plugins=items, stamp=stamp)
         return {"plugins": items, "cached": False, "user": current_user(), "owner_url": OWNER_URL,
                 "oc_plugin": oc_plugin_bin() is not None}
 

@@ -4,6 +4,8 @@ import json
 import logging
 import os
 import socket
+import subprocess
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -328,6 +330,23 @@ CREATOR_REPORT = "/api/creator-plugins"   # the Creator's plugins; ?check=1 asks
 CREATOR_POST = {"/api/creator-job": "/api/plugin-job", "/api/oc-commands/run": "/api/oc-commands/run", "/api/creator-job/input": "/api/plugin-job/input"}
 
 
+SETUP_LOCK = threading.Lock()
+
+
+def setup_request(handler):
+    """scripts/oc_setup.py answers, as its own process: what it starts must outlive this monitor."""
+    script = BASE_DIR / "scripts" / "oc_setup.py"
+    try:
+        length = int(handler.headers.get("Content-Length", "0"))
+        if not 0 < length <= 16384:
+            raise ValueError("length")
+        with SETUP_LOCK:
+            return subprocess.run([sys.executable, "-I", str(script), "serve"], input=handler.rfile.read(length),
+                                  stdout=subprocess.PIPE, timeout=40, check=True).stdout
+    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+        return json.dumps({"error": f"oc_setup.py failed ({type(exc).__name__})"})
+
+
 def forward_to_creator(handler, path, body=None, timeout=10):
     """Pass a request on, and the answer back as it is (errors too)."""
     headers = {}
@@ -455,6 +474,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
         }
         sync_prefix = "/api/synchronization/"
         plugins_prefix = "/api/sbc-plugins/"
+
+        if path == "/api/oc-setup":       # the Creator completes this machine, signed with the key of the link
+            self.send_data(200, setup_request(self), "application/json; charset=utf-8")
+            return
 
         if path in CREATOR_POST:
             forward_to_creator(self, CREATOR_POST[path], read_body(self))
