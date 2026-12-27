@@ -1,4 +1,4 @@
-# Raspberry-C5-klipper_mode_monitor
+# oc-tunneled-mode-monitor
 
 Unified monitoring and dashboard companion for the FlashForge Creator 5 and a Radxa ZERO 3W running Klipper.
 
@@ -76,7 +76,7 @@ The Creator 5 and Radxa use the same port number on different devices.
 
 ## Project structure
 
-    klipper_mode_monitor/
+    oc-tunneled-mode-monitor/
     ├── backend/
     │   ├── plugins.py
     │   └── dashboard_server.py
@@ -86,7 +86,6 @@ The Creator 5 and Radxa use the same port number on different devices.
     │   └── dashboard.css
     ├── integration/
     │   └── opencreator-inject.js
-    ├── config.json
     ├── install.sh
     ├── uninstall.sh
     ├── klipper_mode_monitor.py
@@ -226,14 +225,9 @@ The Creator 5 API Server remains a separate component.
 
 ### Radxa
 
-Run the installer as the regular Linux user from the project directory:
+As the regular Linux user (not sudo):
 
-
-cd ~/printer_data/config &&
-git clone https://github.com/pappicio/Raspberry-C5-klipper_mode_monitor.git klipper_mode_monitor &&
-cd klipper_mode_monitor &&
-bash install.sh
-
+    oc-plugin install https://github.com/pappicio/oc-tunneled-mode-monitor
 
 The installer:
 
@@ -257,14 +251,17 @@ The installer does not:
 
 ## Configuration
 
-The Radxa configuration file is:
+The configuration file on the SBC is:
 
-    config.json
+    ~/printer_data/config/config.json
+
+The folder `~/printer_data/config/klipper_mode_monitor/` of older versions is not used: the installer removes it, unless it
+holds other files.
 
 Example:
 
     {
-        "creator_ip": "192.168.1.194"
+        "creator_ip": "opencreatorsoc.local"
     }
 
 The installer validates the existing configuration and preserves its contents.

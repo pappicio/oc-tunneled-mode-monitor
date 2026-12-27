@@ -151,6 +151,15 @@ if [ -d "$LEGACY_DIR" ] && [ "$(cd "$LEGACY_DIR" && pwd -P)" != "$APP_DIR" ]; th
     $SUDO rm -rf "$LEGACY_DIR"
     log "Removed $LEGACY_DIR"
 fi
+# The folder of an old Mode Monitor: nothing reads it any more, the file in use is config/config.json.
+OLD="$CONFIG_DIR/klipper_mode_monitor"
+if [ -d "$OLD" ] && [ ! -L "$OLD" ]; then
+    if [ -z "$(ls -A "$OLD" | grep -vxE 'config\.json(\.tmp)?' || true)" ]; then
+        rm -f "$OLD/config.json" "$OLD/config.json.tmp" && rmdir "$OLD" && echo "Removed $OLD (no longer used)" || true
+    else
+        echo "NOTE: $OLD is no longer used, but it holds other files: left there, delete it if you don't need them"
+    fi
+fi
 printf '%s\n' "$OWNER" | run_as_owner tee "$USER_MARKER" >/dev/null
 $SUDO systemctl daemon-reload
 
