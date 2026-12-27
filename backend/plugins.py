@@ -255,8 +255,60 @@ def item_status(pid, name):
     return "running", ""
 
 
+SHELLS = {"sh", "bash", "dash", "sleep", "sudo"}
+
+
+def processes():
+    """{pid: (parent, name, command line, own kB, mapped files kB)}. Own: RssAnon + RssShmem, as the API Server of the printer."""
+    out = {}
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        try:
+            with open("/proc/%s/status" % entry, encoding="utf-8", errors="replace") as f:
+                st = dict(line.split(":", 1) for line in f if ":" in line)
+            if "RssAnon" not in st:         # kernel thread
+                continue
+            with open("/proc/%s/cmdline" % entry, "rb") as f:
+                cmd = f.read(8192).decode("utf-8", "replace").split("\0")
+            kb = {k: int(st[k].split()[0]) for k in ("RssAnon", "RssFile", "RssShmem")}
+            out[int(entry)] = (int(st["PPid"]), st["Name"].strip(), cmd, kb["RssAnon"] + kb["RssShmem"], kb["RssFile"])
+        except (OSError, ValueError, KeyError):
+            continue
+    return out
+
+
+def plugin_ram(item, procs, children):
+    """(ramKb, ramTreeKb), or (None, None) if nothing of it runs. ramKb: the programs of the plugin itself. ramTreeKb: those,
+    all they launched, and the files they map (Python, libraries...), counted once."""
+    folder = item["path"]
+    roots = {folder.rstrip("/") + "/", os.path.realpath(folder) + "/"}
+    marker = "oc-plugin:%s:" % item["id"]
+    mine = {pid for pid, p in procs.items() if any(a.startswith(tuple(roots)) for a in p[2])}
+    tree, queue = set(), list(mine | {pid for pid, p in procs.items() if any(a.startswith(marker) for a in p[2])})
+    while queue:
+        pid = queue.pop()
+        if pid not in tree:
+            tree.add(pid)
+            queue += children.get(pid, [])
+    own = [pid for pid in mine if procs[pid][1] not in SHELLS]
+    if not own:
+        return None, None
+    return sum(procs[pid][3] for pid in own), sum(procs[pid][3] for pid in tree) + max(procs[pid][4] for pid in tree)
+
+
+def refresh_ram(items):
+    procs = processes()
+    children = {}
+    for pid, p in procs.items():
+        children.setdefault(p[0], []).append(pid)
+    for it in items:
+        it["ramKb"], it["ramTreeKb"] = plugin_ram(it, procs, children) if it.get("kind") == "plugin" and it.get("path") else (None, None)
+
+
 def refresh_services(items):
-    """Service state changes from second to second, so it is read fresh on every call, cache or not."""
+    """Service state and RAM change from second to second, so they are read fresh on every call, cache or not."""
+    refresh_ram(items)
     disabled_ids = set(_state_json().get("disabled", []))
     for it in items:
         names = it.get("service_names") or []

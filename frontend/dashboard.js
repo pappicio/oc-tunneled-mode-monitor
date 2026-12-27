@@ -389,6 +389,11 @@
             p.git && `GitHub ${(p.remote_commit || "?").slice(0, 7)}`,
             p.installed && !p.git && p.kind === "plugin" && "not a git checkout"
         ].filter(Boolean).join(" · ")));
+        if (p.ramKb != null) {
+            card.appendChild(el("small", "oc-pl-ram", `RAM ${fmtRam(p.ramKb)}`));
+            if (p.ramTreeKb > p.ramKb + 256)
+                card.appendChild(el("small", "oc-pl-ram", `RAM with libraries and launched processes ${fmtRam(p.ramTreeKb)}`));
+        }
         const repo = (p.repository || "").replace(/\.git$/, "");
         if (/^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/.test(repo)) {
             const link = el("a", "oc-project-link", repo);

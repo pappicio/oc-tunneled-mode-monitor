@@ -2,6 +2,7 @@
 """Plugin list of the Dashboard: order, highlight, git state, job commands, URL checks."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -62,6 +63,25 @@ check("open_link read", data["plugins"][2]["open_link"] == "http://x.local:1/")
 check("hidden folders skipped", ".data" not in ids)
 (plugins_dir / "oc-tunneled-mdns" / "opencreator-plugin.json").write_text("{}")
 check("dirty checkout detected", [p for p in P.collect_plugins(force=True)["plugins"] if p["id"] == "oc-tunneled-mdns"][0]["dirty"])
+
+# RAM: the program of the plugin, and with what it launches; nothing for the ones that do not run
+import time
+(plugins_dir / "ram").mkdir()
+(plugins_dir / "ram" / "opencreator-plugin.json").write_text(json.dumps({"id": "ram", "name": "RAM", "version": "1", "startup": [{"name": "s", "exec": "s.py"}]}))
+(plugins_dir / "ram" / "s.py").write_text("import subprocess, sys\nx = b'x' * (20 << 20)\nsubprocess.run([sys.executable, '-c', \"import time; y = b'y' * (30 << 20); time.sleep(20)\"])\n")
+pr = subprocess.Popen(["sh", "-c", 'python3 "$1"; :', "oc-plugin:ram:s", str(plugins_dir / "ram" / "s.py")])
+time.sleep(2)
+rows = {p["id"]: p for p in P.collect_plugins(force=True)["plugins"]}
+check("RAM of the plugin itself: %s kB" % rows["ram"]["ramKb"], 20 << 10 < rows["ram"]["ramKb"] < 32 << 10)
+check("RAM with what it launched: %s kB" % rows["ram"]["ramTreeKb"], rows["ram"]["ramTreeKb"] > rows["ram"]["ramKb"] + (30 << 10))
+check("no RAM for what does not run", rows["aaa-first"]["ramKb"] is None and rows["oc-plugin-manager-for-SBC"]["ramKb"] is None)
+t0 = time.time()
+P.refresh_ram(list(rows.values()))
+check("quick: %d ms" % ((time.time() - t0) * 1000), time.time() - t0 < 0.5)
+subprocess.run(["pkill", "-P", str(pr.pid)])
+pr.kill()
+json.dumps(list(rows.values()))
+shutil.rmtree(str(plugins_dir / "ram"))
 
 # service state as oc-plugin runs it: pid file + marker in /proc + last '===' log line
 import time
