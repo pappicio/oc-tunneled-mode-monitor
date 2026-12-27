@@ -18,8 +18,7 @@
     "uninstall": "uninstall.sh"
   },
   "requires": {
-    "modes": [
-      "sbc"
-    ]
+    "models": ["Creator5", "Creator5Pro"],
+    "modes": ["sbc"]
   }
 }
