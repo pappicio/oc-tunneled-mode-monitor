@@ -1,4 +1,9 @@
 #!/bin/sh
+if [ -d /usr/data/opencreator ]; then
+    echo "ERROR: this is the printer, and this plugin is for the SBC."
+    echo "On the printer: oc-plugin install https://github.com/pappicio/api-server"
+    exit 1
+fi
 set -eu
 
 OC_ID="oc-tunneled-mode-monitor"
