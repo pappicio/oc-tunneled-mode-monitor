@@ -521,3 +521,8 @@ a.oc-pl-button { display: inline-block; text-decoration: none; }
 .oc-pl-warning { color: #ffb15c !important; }
 #oc-soc-plugins .oc-pl-install { margin-bottom: 14px; }
 .oc-login-field { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: #cbd5e1; }
+
+/* SBC Plugins and SOC Plugins: bigger, each machine with its own colour, the same on both dashboards */
+#oc-plugins > h3, #oc-soc-plugins > h3 { font-size: 17px; }
+#oc-plugins > h3 { color: #4ade80; border-bottom-color: #4ade8055; }
+#oc-soc-plugins > h3 { color: #fbbf24; border-bottom-color: #fbbf2455; }
