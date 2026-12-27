@@ -526,3 +526,7 @@ a.oc-pl-button { display: inline-block; text-decoration: none; }
 #oc-plugins > h3, #oc-soc-plugins > h3 { font-size: 17px; }
 #oc-plugins > h3 { color: #4ade80; border-bottom-color: #4ade8055; }
 #oc-soc-plugins > h3 { color: #fbbf24; border-bottom-color: #fbbf2455; }
+
+/* Open lighter, Install darker: not to be confused */
+.oc-pl-button.oc-pl-open { background: #a5d0ff; border-color: #a5d0ff; color: #0f1b2d; }
+.oc-pl-button.oc-pl-inst { background: #1c5fb0; border-color: #1c5fb0; color: #fff; }

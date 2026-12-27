@@ -403,7 +403,7 @@
 
         const actions = el("div", "oc-pl-actions");
         if (/^https?:\/\//i.test(p.open_link || "")) {
-            const open = el("a", "oc-pl-button primary", "Open");
+            const open = el("a", "oc-pl-button primary oc-pl-open", "Open");
             open.href = p.open_link;
             open.target = "_blank";
             open.rel = "noopener noreferrer";
@@ -418,7 +418,7 @@
             if (p.official) {
                 // OpenCreator's own: opencreator-updater updates it
             } else if (!p.installed) {
-                add("Install", "oc-pl-button primary", () => runAction(`Install ${p.name}`,
+                add("Install", "oc-pl-button primary oc-pl-inst", () => runAction(`Install ${p.name}`,
                     `Clone ${p.repository} into ~/oc-plugin-manager-for-SBC and run its install.sh (it uses sudo).`, "pm-install"));
             } else {
                 if (p.updates_available > 0) add("Update", "oc-pl-button primary", () => runAction(`Update ${p.name}`,
@@ -471,7 +471,7 @@
         url.value = urlDraft;
         url.id = "oc-pl-url";
         url.addEventListener("input", () => { urlDraft = url.value; });
-        const go = el("button", "oc-pl-button primary", "Install");
+        const go = el("button", "oc-pl-button primary oc-pl-inst", "Install");
         go.type = "submit";
         go.disabled = pluginBusy || !pluginData?.oc_plugin;
         if (!pluginData?.oc_plugin) go.title = "Install the OC plugin manager for SBC first";
@@ -599,7 +599,7 @@
         const actions = el("div", "oc-pl-actions");
         const link = plugin.open_link || (twin && twin.open_link) || "";
         if (/^https?:\/\//i.test(link)) {
-            const open = el("a", "oc-pl-button primary", "Open");
+            const open = el("a", "oc-pl-button primary oc-pl-open", "Open");
             open.href = link;
             open.target = "_blank";
             open.rel = "noopener noreferrer";
@@ -615,7 +615,7 @@
         if (!plugin.installed && plugin.note) card.appendChild(el("p", "oc-pl-note", plugin.note));
         if (!plugin.installed && plugin.author) card.appendChild(el("small", "", `By ${plugin.author}`));
         if (!plugin.installed) {
-            if (plugin.compatible !== false && !twin) add("Install", "oc-pl-button primary", `Install ${plugin.name}`, `oc-plugin install ${plugin.id}`,
+            if (plugin.compatible !== false && !twin) add("Install", "oc-pl-button primary oc-pl-inst", `Install ${plugin.name}`, `oc-plugin install ${plugin.id}`,
                 { action: "install", id: plugin.id });
         } else {
             if (plugin.update === "update")
@@ -666,7 +666,7 @@
         url.required = true;
         url.value = socDraft;
         url.addEventListener("input", () => { socDraft = url.value; });
-        const go = el("button", "oc-pl-button primary", "Install on the SOC");
+        const go = el("button", "oc-pl-button primary oc-pl-inst", "Install on the SOC");
         go.type = "submit";
         go.disabled = socBusy;
         form.append(url, go);
