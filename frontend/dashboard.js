@@ -520,7 +520,7 @@
         ["inst", "Installed", p => p.installed],
         ["upd", "To update", p => p.update === "update"],
         ["out", "Not in catalog", p => p.installed && !p.catalog],
-        ["avail", "Available", p => !p.installed],
+        ["avail", "Available", p => !p.installed && !twinOf(p)],
         ["broken", "Broken", p => p.state === "BROKEN"],
         ["down", "Stopped", p => (p.services || []).some(x => x.state !== "running")]
     ];
@@ -537,13 +537,28 @@
         return kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} kB`;
     }
 
+    // Plugins made in two versions, one for each machine, of which only one is installed: SOC id -> SBC id.
+    // Not here: the pairs that need both (mDNS, macro importer...).
+    const TWINS = {
+        "oc-wled": "oc-tunneled-wled",
+        "oc-spaghetti": "oc-tunneled-spaghetti",
+        "opencreator_notifier": "oc-tunneled-notifier",
+        "opencreator_power_manager": "oc-tunneled-power-manager",
+        "oc-cfg-sync": "oc-tunneled-cfg-sync"
+    };
+    // the version on the SBC of a plugin that is not on the printer, if it is installed there
+    const twinOf = p => !p.installed && Object.hasOwn(TWINS, p.id)
+        ? (pluginData?.plugins || []).find(x => x.id === TWINS[p.id] && x.installed) : undefined;
+
     function socCard(plugin) {
         const card = el("article", "oc-pl-card");
+        const twin = twinOf(plugin);
         const badges = el("div", "oc-pl-badges");
         const badge = (text, color) =>
             badges.appendChild(el("span", `oc-pl-badge ${color}`, text));
         if (!plugin.installed) {
-            badge("Not installed", "blue");
+            if (twin) badge(`Installed on the SBC as: ${twin.name || twin.id}`, "green");
+            else badge("Not installed", "blue");
             if (plugin.official) badge("Official", "green");
             if (plugin.compatible === false)
                 badge(`Only ${(plugin.modes || "").replace(/"/g, "").replace(/sbc/, "tunneled")}`, "gray");
@@ -582,9 +597,10 @@
                 card.appendChild(el("p", "oc-pl-warning", `${sv.name}: ${sv.detail}`));
         }
         const actions = el("div", "oc-pl-actions");
-        if (/^https?:\/\//i.test(plugin.open_link || "")) {
+        const link = plugin.open_link || (twin && twin.open_link) || "";
+        if (/^https?:\/\//i.test(link)) {
             const open = el("a", "oc-pl-button primary", "Open");
-            open.href = plugin.open_link;
+            open.href = link;
             open.target = "_blank";
             open.rel = "noopener noreferrer";
             actions.appendChild(open);
@@ -599,7 +615,7 @@
         if (!plugin.installed && plugin.note) card.appendChild(el("p", "oc-pl-note", plugin.note));
         if (!plugin.installed && plugin.author) card.appendChild(el("small", "", `By ${plugin.author}`));
         if (!plugin.installed) {
-            if (plugin.compatible !== false) add("Install", "oc-pl-button primary", `Install ${plugin.name}`, `oc-plugin install ${plugin.id}`,
+            if (plugin.compatible !== false && !twin) add("Install", "oc-pl-button primary", `Install ${plugin.name}`, `oc-plugin install ${plugin.id}`,
                 { action: "install", id: plugin.id });
         } else {
             if (plugin.update === "update")
