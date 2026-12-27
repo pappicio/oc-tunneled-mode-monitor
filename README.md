@@ -495,6 +495,14 @@ oc-bridge --local ...                # bacheca/comandi di questo SBC
 L'IP della Creator gia' risolto e' tenuto in `~/printer_data/bridge/data/creator_ip` (rinnovato ogni 60 s), cosi' nessuna richiesta aspetta mDNS.
 La temperatura dell'SBC va su `/api/data/sbc_temp` (con ricaduta su `/api/pitemp` se l'api-server e' vecchio).
 
+## Notifier on the printer (2.10.0)
+
+With [opencreator_notifier](https://github.com/pappicio/opencreator_notifier) 0.11.0 or later on the printer, the Klipper
+module `klippy/oc_soc_notifier.py` tells it, in tunneled mode, which macros are run on the SBC (only the ones chosen in its
+page), and passes on the notifications of the plugins that call `127.0.0.1:8888`. It also includes `notifier/notifier.cfg`,
+the custom macros that the notifier copies here. Without that notifier, or with `oc-tunneled-notifier` on the SBC, it does
+nothing.
+
 ## What it installs or checks
 
 The OpenCreator plugins work together, so installing or updating any of them checks that these are present on both
