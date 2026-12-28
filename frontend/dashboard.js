@@ -898,6 +898,11 @@
         (input && !input.hidden ? input : run).focus();
     }
 
+    function showText(title, text) {
+        const { back, box } = modal(title);
+        box.append(el("pre", "oc-term", text), button("Close", "oc-pl-button", () => back.remove()));
+    }
+
     async function runCommand(command, args) {
         const post = async body => {
             const response = await fetch(`${COMMANDS_API}/run`, {
@@ -918,7 +923,9 @@
                 return;
             }
             if (!result.success) throw new Error(result.error || "Failed");
-            showJobLog(command.title, null);
+            // a command of the SBC has already finished, and says how it went
+            if (result.output) showText(command.title, result.output);
+            else showJobLog(command.title, null);
         } catch (error) {
             window.alert(`${command.title}: ${error.message}`);
         }

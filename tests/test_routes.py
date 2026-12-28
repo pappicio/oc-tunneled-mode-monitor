@@ -45,5 +45,50 @@ for path, there in dashboard.CREATOR_POST.items():
 with open(ROOT + "/frontend/dashboard.js", encoding="utf-8") as f: used = set(re.findall(r'new URL\("(/api/[^"]+)"', f.read()))
 for path in sorted(used):
     if call(path)[0] == 404: bad.append("GET " + path + " (dashboard.js)")
+
+# commands of this machine in tunneled mode
+import sbc_commands
+dashboard.is_tunneled = lambda: True
+stats = {"code": 200, "body": {"result": {"status": {"print_stats": {"state": "printing"}}}}}
+class Moonraker(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        out = json.dumps({"result": {"klippy_state": "shutdown"}} if self.path == "/server/info" else stats["body"]).encode()
+        self.send_response(200 if self.path == "/server/info" else stats["code"])
+        self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+sbc_commands.MOONRAKER = serve(Moonraker)
+sbc_commands.RESTART = ["touch", home + "/restarted"]
+def expect(what, ok):
+    if not ok: bad.append(what)
+def order(name, **more):
+    code, out = call("/api/oc-commands/run", dict(more, name=name)); return code, json.loads(out)
+names = {c["name"]: c for c in json.loads(call("/api/oc-commands")[1])["commands"]}
+expect("list without the Creator's", set(names) == {"restart-klipper.sh", "support-zip.sh"})
+merged = sbc_commands.listing({"commands": [{"name": "oc-update", "available": True}, {"name": "restart-klipper.sh", "available": False}]})["commands"]
+expect("merged list", [c["name"] for c in merged] == ["oc-update", "restart-klipper.sh", "support-zip.sh"] and all(c["available"] for c in merged))
+expect("restart while printing", order("restart-klipper.sh")[0] == 409 and not os.path.exists(home + "/restarted"))
+stats["code"] = 503
+expect("restart of a stopped Klipper", order("restart-klipper.sh")[1].get("success") and os.path.exists(home + "/restarted"))
+os.unlink(home + "/restarted"); there, sbc_commands.MOONRAKER = sbc_commands.MOONRAKER, "http://127.0.0.1:9"
+expect("unknown state asks", order("restart-klipper.sh")[1].get("need_force") and not os.path.exists(home + "/restarted"))
+expect("forced", order("restart-klipper.sh", force="1")[1].get("success") and os.path.exists(home + "/restarted"))
+sbc_commands.RESTART = ["false"]; expect("failed restart is said", not order("restart-klipper.sh", force="1")[1]["success"])
+expect("parameters refused", order("support-zip.sh", args="x")[0] == 400)
+r = urllib.request.Request(me + "/api/oc-commands/run", b'{"name":"support-zip.sh"}')
+try: urllib.request.urlopen(r); expect("header guard", False)
+except urllib.error.HTTPError as e: expect("header guard", e.code == 403)
+os.makedirs(home + "/printer_data/logs")
+with open(home + "/printer_data/logs/klippy.log", "w") as f: f.write("x" * 3000000 + "\nend\napi_key = abc123\n")
+with open(home + "/printer_data/config/moonraker.conf", "w") as f: f.write("[notifier a]\nurl: tgram://abc123\nevents: *\n")
+os.symlink("/nowhere", home + "/printer_data/config/gone.cfg")
+out = order("support-zip.sh")[1]
+import zipfile
+with zipfile.ZipFile(home + "/printer_data/config/support.zip") as z: files = {n: z.read(n).decode() for n in z.namelist()}
+expect("support zip", out["success"] and "gone.cfg" in out["output"] and set(files) == {"logs/klippy.log", "config/moonraker.conf", "system.txt"})
+expect("no secrets in it", not any("abc123" in t for t in files.values()) and "events: *" in files["config/moonraker.conf"] and len(files["logs/klippy.log"]) < 2000100)
+expect("nothing left behind", sorted(os.listdir(home + "/printer_data/config")) == ["config.json", "gone.cfg", "moonraker.conf", "support.zip"])
+expect("the others go to the Creator", order("restart-gui.sh") == (200, {"from": "creator"}) and seen[-1][1] == "/api/oc-commands/run")
+dashboard.is_tunneled = lambda: False
+expect("soc: all to the Creator", order("support-zip.sh") == (200, {"from": "creator"}) and call("/api/oc-commands")[1] == b'{"from": "creator"}')
 print("addresses: %d of the page, %d + %d of the Creator" % (len(used), len(dashboard.CREATOR_GET), len(dashboard.CREATOR_POST)), "FAILED: " + ", ".join(bad) if bad else "PASS")
 os._exit(bool(bad))

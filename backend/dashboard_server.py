@@ -15,6 +15,7 @@ from urllib.parse import quote, unquote, urlsplit, parse_qs
 from plugins import (collect_plugins, discover_local_plugin_links, check_password, check_user,
                      start_job, job_status, job_input)
 from urllib.request import Request, urlopen
+import sbc_commands
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = BASE_DIR / "frontend"
@@ -324,7 +325,8 @@ def read_body(handler):
         return {}
 
 
-# OpenCreator's commands live on the Creator: its API Server lists and runs them.
+# OpenCreator's commands live on the Creator: its API Server lists and runs them. In tunneled mode the ones about
+# Klipper are of this machine (sbc_commands.py).
 # /api/happyscreen: the page "Creator + SBC" of the touchscreen. The screen and that setting are on the Creator, in both modes.
 CREATOR_GET = {"/api/happyscreen": "/api/happyscreen", "/api/oc-commands": "/api/oc-commands", "/api/creator-job": "/api/plugin-job"}
 CREATOR_REPORT = "/api/creator-plugins"   # the Creator's plugins; ?check=1 asks every repository
@@ -346,6 +348,25 @@ def setup_request(handler):
                                   stdout=subprocess.PIPE, timeout=40, check=True).stdout
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         return json.dumps({"error": f"oc_setup.py failed ({type(exc).__name__})"})
+
+
+def is_tunneled():
+    return fetch_text(f"{SOC_MONITOR}/status", 4) == "on"
+
+
+def sbc_command(handler, body):
+    """Run a command of this machine; False when it is one of the Creator's."""
+    name = body.get("name")
+    if name not in sbc_commands.COMMANDS or not is_tunneled():
+        return False
+    if handler.headers.get("X-OC-Update") != "1":     # forged by another web page
+        status, result = 403, {"success": False, "error": "Forbidden"}
+    elif str(body.get("args") or "").strip():
+        status, result = 400, {"success": False, "error": "This command takes no parameters"}
+    else:
+        status, result = sbc_commands.run(name, body.get("force") == "1")
+    handler.send_data(status, json.dumps(result, ensure_ascii=False), "application/json; charset=utf-8")
+    return True
 
 
 def forward_to_creator(handler, path, body=None, timeout=10):
@@ -394,6 +415,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if path == CREATOR_REPORT:
             check = parse_qs(parsed_url.query).get("check", ["0"])[0] == "1"
             forward_to_creator(self, "/api/plugins/report" + ("?check=1" if check else ""), timeout=240 if check else 30)
+            return
+
+        if path == "/api/oc-commands" and is_tunneled():
+            data = sbc_commands.listing(fetch_json(f"{CREATOR_API}/api/oc-commands", 10))
+            self.send_data(200, json.dumps(data, ensure_ascii=False), "application/json; charset=utf-8")
             return
 
         if path in CREATOR_GET:
@@ -481,7 +507,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
 
         if path in CREATOR_POST:
-            forward_to_creator(self, CREATOR_POST[path], read_body(self))
+            body = read_body(self)
+            if path == "/api/oc-commands/run" and sbc_command(self, body):
+                return
+            forward_to_creator(self, CREATOR_POST[path], body)
             return
 
         if path == "/api/sbc-plugins/job-input":
