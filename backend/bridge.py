@@ -238,8 +238,24 @@ def handle(method, path, headers, read_body, peer):
         body = read_body(CMD_BODY_MAX)
         if body is None:
             return _err(413, "Body too large")
+        if path == PAGES_CMD and asks_for_pages(body):
+            code, answer = remote_run("oc-happyscreen", body, 8)
+            return code or 502, answer
         return cmd_run(path[len("/api/cmd/"):], body, headers.get("X-OC-Timeout", 30), peer)
     return None
+
+
+# The app for Android may only have the address of this machine: the pages of the touchscreen are on the Creator, and it
+# reads them through here. Only the reading: installing one is not passed on.
+PAGES_CMD = "/api/cmd/oc-happyscreen"
+
+
+def asks_for_pages(body):
+    try:
+        asked = json.loads(body or b"")
+    except ValueError:
+        return False
+    return isinstance(asked, dict) and "pages" in asked and not set(asked) - {"pages", "have"}
 
 
 # ------------------------------------------------------------------ client verso l'altro lato

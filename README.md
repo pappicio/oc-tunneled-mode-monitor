@@ -479,6 +479,8 @@ Server (porta 8765, solo LAN):
 
 Dalla Creator verso l'SBC: `http://localhost:8765/api/sbc/data/...` e `/api/sbc/cmd/...` (proxy dell'api-server, che risolve il nome in IP).
 
+Dalla 2.10.7 passa alla Creator la sola lettura delle pagine dello schermo (`oc-happyscreen`, `{"pages": 0}`), per l'app Android che ha solo l'indirizzo dell'SBC.
+
 CLI `oc-bridge` (link in `~/.local/bin`), parla con la Creator via IP:
 
 ```
