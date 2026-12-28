@@ -81,6 +81,14 @@ check("quick: %d ms" % ((time.time() - t0) * 1000), time.time() - t0 < 0.5)
 subprocess.run(["pkill", "-P", str(pr.pid)])
 pr.kill()
 json.dumps(list(rows.values()))
+# started from its folder with a relative name, as this monitor itself
+(plugins_dir / "ram" / "s.py").write_text("import time\nx = b'x' * (20 << 20)\ntime.sleep(20)\n")
+pr = subprocess.Popen(["sh", "-c", 'cd "$1"; python3 -u s.py; :', "oc-plugin:ram:s", str(plugins_dir / "ram")])
+time.sleep(1.5)
+P.refresh_ram(list(rows.values()))
+check("RAM of a plugin started with a relative name: %s kB" % rows["ram"]["ramKb"], 20 << 10 < (rows["ram"]["ramKb"] or 0) < 32 << 10)
+subprocess.run(["pkill", "-P", str(pr.pid)])
+pr.wait()
 shutil.rmtree(str(plugins_dir / "ram"))
 
 # service state as oc-plugin runs it: pid file + marker in /proc + last '===' log line

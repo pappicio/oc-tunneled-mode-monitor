@@ -278,6 +278,19 @@ def processes():
     return out
 
 
+def runs_from(pid, cmd, roots):
+    """Started with a relative name, such as "python3 monitor.py" from the plugin's folder: the command line alone does not tell."""
+    try:
+        cwd = os.readlink("/proc/%d/cwd" % pid)
+    except OSError:
+        return False
+    for a in cmd[:4]:
+        path = os.path.normpath(os.path.join(cwd, a))
+        if a and not a.startswith(("/", "-")) and path.startswith(tuple(roots)) and os.path.isfile(path):
+            return True
+    return False
+
+
 def plugin_ram(item, procs, children):
     """(ramKb, ramTreeKb), or (None, None) if nothing of it runs. ramKb: the programs of the plugin itself. ramTreeKb: those,
     all they launched, and the files they map (Python, libraries...), counted once."""
@@ -291,6 +304,7 @@ def plugin_ram(item, procs, children):
         if pid not in tree:
             tree.add(pid)
             queue += children.get(pid, [])
+    mine |= {pid for pid in tree - mine if runs_from(pid, procs[pid][2], roots)}
     own = [pid for pid in mine if procs[pid][1] not in SHELLS]
     if not own:
         return None, None
