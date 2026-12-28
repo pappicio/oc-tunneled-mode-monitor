@@ -468,6 +468,12 @@ The job runs **in a terminal** (a pseudo-terminal made with util-linux `script`)
 
 The installer also installs the **oc-tunneled-mdns** plugin through oc-plugin if it is missing (so the SBC is `opencreatorsbc.local` and finds the Creator as `opencreatorsoc.local`). It runs with `OC_MDNS_NO_PEER=1`: the Creator side (opencreator-mdns) is installed by the api-server there. If it fails, the Mode Monitor still works.
 
+## HappyScreen page (2.11.0)
+
+The section **HappyScreen** of the Dashboard turns the **Creator + SBC** page of the printer's touchscreen on and off, and chooses what
+is on it. It is the same setting as in the Dashboard of the API Server (1.27.0 or later), on the Creator: whatever you change here is
+there in SoC mode too, and the other way round.
+
 ## Bridge (2.4.0): canale generico SBC <-> Creator
 
 Specchio dell'api-server della Creator (1.17.0+). Cartelle sull'SBC: `~/printer_data/bridge/data` e `~/printer_data/bridge/cmd`.

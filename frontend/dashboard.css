@@ -531,3 +531,6 @@ a.oc-pl-button { display: inline-block; text-decoration: none; }
 .oc-pl-button.oc-pl-open { background: #a5d0ff; border-color: #a5d0ff; color: #0f1b2d; }
 .oc-pl-button.oc-pl-inst { background: #1c5fb0; border-color: #1c5fb0; color: #fff; }
 .oc-pl-card small.oc-pl-ram { color: #60a5fa; }
+
+.oc-touch-row { justify-content: flex-start; gap: 10px; cursor: pointer; }
+.oc-touch-row input { width: 18px; height: 18px; flex: none; }

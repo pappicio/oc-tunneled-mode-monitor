@@ -9,6 +9,7 @@
     const CREATOR_JOB_API = new URL("/api/creator-job", document.currentScript.src).href;
     const SOC_PLUGINS_API = new URL("/api/creator-plugins", document.currentScript.src).href;
     let pluginLinks = [];
+    const TOUCH_API = new URL("/api/happyscreen", document.currentScript.src).href;
     const SYNC_API = new URL("/api/synchronization", document.currentScript.src).href;
     let panel;
     let refreshTimer;
@@ -1278,6 +1279,53 @@
         }
     }
 
+    // The page "Creator + SBC" on the touchscreen: there or not, and what is on it. Saved at once.
+    // It is the setting of the API Server, the same one in SoC and in tunneled mode: this only passes it on.
+    async function loadTouch(change) {
+        let page, problem = "";
+        try {
+            const response = await fetch(TOUCH_API, change ? {
+                method: "POST",
+                headers: { "X-OC-Update": "1", "Content-Type": "application/json" },
+                body: JSON.stringify(change)
+            } : { cache: "no-store" });
+            page = await response.json();
+            if (!response.ok) throw new Error(page.error || `HTTP ${response.status}`);
+        } catch (error) {
+            page = null;
+            problem = error.message;
+        }
+        const block = document.getElementById("oc-touch");
+        if (!block) return;
+        const card = el("article", "oc-sync-card");
+        card.appendChild(el("h4", "", "Page \"Creator + SBC\" on the touchscreen"));
+        block.replaceChildren(el("h3", "", "HappyScreen"), card);
+        if (!page) {
+            card.appendChild(el("p", "oc-pl-message", /not found|404/i.test(problem)
+                ? "Update api-server on the Creator: 1.27.0 or later." : `Not available: ${problem}`));
+            return;
+        }
+        const tick = (text, checked, action) => {
+            const line = el("label", "oc-row oc-touch-row");
+            const box = el("input");
+            box.type = "checkbox";
+            box.checked = checked;
+            box.addEventListener("change", () => { box.disabled = true; loadTouch(action(box.checked)); });
+            line.append(box, el("span", "", text));
+            card.appendChild(line);
+        };
+        tick("Add to HappyScreen", page.on, on => ({ on }));
+        for (const part of page.on ? page.parts : []) {
+            tick(part.text, page.items.includes(part.id), on => {
+                const others = page.items.filter(id => id !== part.id);
+                return { items: on ? [...others, part.id] : others };
+            });
+        }
+        card.appendChild(el("p", "oc-pl-message", page.on
+            ? `On the touchscreen: Settings, HappyPlugins. ${page.note || ""}` : "No page on the touchscreen."));
+        if (change) window.setTimeout(() => loadTouch(), 3000);
+    }
+
     function render(data, pluginsData, syncData, pluginLinks) {
         const content = document.getElementById("oc-dashboard-content");
         const active = document.activeElement;
@@ -1328,6 +1376,8 @@
 
         renderControls(printer, data);
         renderSynchronization(content, syncData);
+        section(content, "HappyScreen").id = "oc-touch";
+        loadTouch();
 
         const temps = section(content, "Temperatures");
         temps.classList.add("oc-flow");

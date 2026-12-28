@@ -325,9 +325,10 @@ def read_body(handler):
 
 
 # OpenCreator's commands live on the Creator: its API Server lists and runs them.
-CREATOR_GET = {"/api/oc-commands": "/api/oc-commands", "/api/creator-job": "/api/plugin-job"}
+# /api/happyscreen: the page "Creator + SBC" of the touchscreen. The screen and that setting are on the Creator, in both modes.
+CREATOR_GET = {"/api/happyscreen": "/api/happyscreen", "/api/oc-commands": "/api/oc-commands", "/api/creator-job": "/api/plugin-job"}
 CREATOR_REPORT = "/api/creator-plugins"   # the Creator's plugins; ?check=1 asks every repository
-CREATOR_POST = {"/api/creator-job": "/api/plugin-job", "/api/oc-commands/run": "/api/oc-commands/run", "/api/creator-job/input": "/api/plugin-job/input"}
+CREATOR_POST = {"/api/happyscreen": "/api/happyscreen", "/api/creator-job": "/api/plugin-job", "/api/oc-commands/run": "/api/oc-commands/run", "/api/creator-job/input": "/api/plugin-job/input"}
 
 
 SETUP_LOCK = threading.Lock()
