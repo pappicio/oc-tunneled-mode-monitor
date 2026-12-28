@@ -38,4 +38,5 @@ SYS_BRIDGE_LINK="${OC_SYS_BIN:-/usr/local/bin}/oc-bridge"
 if [ -L "$SYS_BRIDGE_LINK" ] && [ "$(readlink "$SYS_BRIDGE_LINK")" = "$APP_DIR/bin/oc-bridge" ]; then
     $SUDO rm -f "$SYS_BRIDGE_LINK" || true
 fi
+OC_KLIPPER_CONFIG="$OWNER_HOME/printer_data/config" sh "$APP_DIR/scripts/klipper-sections.sh" remove || true
 echo "Plugin files removed. config.json, printer data and sudoers rules were preserved."

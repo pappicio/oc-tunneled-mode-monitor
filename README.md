@@ -500,6 +500,13 @@ oc-bridge --local ...                # bacheca/comandi di questo SBC
 L'IP della Creator gia' risolto e' tenuto in `~/printer_data/bridge/data/creator_ip` (rinnovato ogni 60 s), cosi' nessuna richiesta aspetta mDNS.
 La temperatura dell'SBC va su `/api/data/sbc_temp` (con ricaduta su `/api/pitemp` se l'api-server e' vecchio).
 
+## Klipper sections for other plugins (2.13.0)
+
+What a plugin of the printer needs in the Klipper of the SBC is in `~/printer_data/config/mode-monitor/`, one `<plugin>.cfg` each:
+`opencreator_notifier.cfg` comes with the Mode Monitor, `oc-wled.cfg` and `oc-midi.cfg` are written by those plugins. Another plugin,
+or you, can add a file of its own: it is never touched, and it is loaded at the next Klipper start. `config/mode-monitor.cfg`, linked
+by `oc-plugin`, loads the folder. On the printer the API Server does the same with `config/api-server/`.
+
 ## Notifier on the printer (2.10.0)
 
 With [opencreator_notifier](https://github.com/pappicio/opencreator_notifier) 0.11.0 or later on the printer, the Klipper

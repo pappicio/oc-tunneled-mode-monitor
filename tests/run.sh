@@ -55,6 +55,9 @@ check "config.json owned by installing user" test "$(stat -c %U "$C/config.json"
 check "integration link points to the plugin" test "$(readlink "$H/opencreator-ui/opencreator-inject.js")" = "$W/plugin/integration/opencreator-inject.js"
 check "integration link resolves" test -f "$H/opencreator-ui/opencreator-inject.js"
 
+check "Klipper sections in config/mode-monitor" test "$(ls "$C/mode-monitor" | tr '\n' ' ')" = "mode-monitor.cfg opencreator_notifier.cfg "
+printf '[gcode_macro X]\ngcode: G28\n' > "$C/mode-monitor/other.cfg"; chown "$U" "$C/mode-monitor/other.cfg"
+
 # the folder of an old Mode Monitor in config: removed, kept when it holds something else
 X="$C/klipper_mode_monitor"; mkdir -p "$X"; echo '{}' > "$X/config.json"; echo x > "$X/mine.bak"; chown -R "$U" "$X"
 run update.sh >"$W/o2.txt" 2>&1; check "old folder with other files kept, and said" bash -c "test -f '$X/mine.bak' && test -f '$X/config.json' && grep -q 'holds other files' '$W/o2.txt'"
@@ -86,6 +89,7 @@ check "unit removed" test ! -e "$S/klipper-mode-monitor.service"
 check "marker removed" test ! -e "$W/plugin/.installed-user"
 check "integration link removed" test ! -L "$H/opencreator-ui/opencreator-inject.js"
 check "oc-bridge link removed, bridge folder kept" bash -c "test ! -L '$H/.local/bin/oc-bridge' && test -d '$H/printer_data/bridge/data'"
+check "own Klipper sections removed, the others kept" test "$(ls "$C/mode-monitor")" = other.cfg
 check "config.json and sudoers kept" bash -c "test -f '$C/config.json' && test -f '$SD/klipper-mode-monitor-$U'"
 check "uninstall did not prompt (non-interactive)" bash -c "! grep -qi 'type remove' '$W/o.txt'"
 
