@@ -98,6 +98,9 @@ echo "OK: $BRIDGE_DIR/{data,cmd}, $OWNER_HOME/.local/bin/oc-bridge"
 log "Klipper sections of the other plugins (config/mode-monitor)..."
 rm -f "$APP_DIR/config/oc_soc_notifier.cfg"     # its name until 2.12.1
 run_as_owner env OC_KLIPPER_CONFIG="$CONFIG_DIR" sh "$APP_DIR/scripts/klipper-sections.sh" install || echo "WARNING: Klipper sections not written."
+# What is now there leaves my-printer.cfg, after a backup
+[ ! -f "$CONFIG_DIR/mode-monitor/mode-monitor.cfg" ] ||
+    run_as_owner python3 "$APP_DIR/scripts/clean_my_printer.py" "$CONFIG_DIR/my-printer.cfg" || echo "WARNING: my-printer.cfg not cleaned."
 
 log "Checking Python syntax..."
 /usr/bin/python3 - "$APP_DIR/klipper_mode_monitor.py" "$APP_DIR/backend/dashboard_server.py" "$APP_DIR/backend/plugins.py" "$APP_DIR/backend/bridge.py" "$APP_DIR/bin/oc-bridge" <<'PY'

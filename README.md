@@ -503,7 +503,7 @@ La temperatura dell'SBC va su `/api/data/sbc_temp` (con ricaduta su `/api/pitemp
 ## Klipper sections for other plugins (2.13.0)
 
 What a plugin of the printer needs in the Klipper of the SBC is in `~/printer_data/config/mode-monitor/`, one `<plugin>.cfg` each:
-`opencreator_notifier.cfg` comes with the Mode Monitor, `oc-wled.cfg` and `oc-midi.cfg` are written by those plugins. Another plugin,
+`mode-monitor.cfg` (the macros `SOC_MODE` and `SCREEN_GRUMPY`, `SCREEN_HELIX`, `SCREEN_HAPPY`) and `opencreator_notifier.cfg` come with the Mode Monitor, `oc-wled.cfg` and `oc-midi.cfg` are written by those plugins. Another plugin,
 or you, can add a file of its own: it is never touched, and it is loaded at the next Klipper start. `config/mode-monitor.cfg`, linked
 by `oc-plugin`, loads the folder. On the printer the API Server does the same with `config/api-server/`.
 
