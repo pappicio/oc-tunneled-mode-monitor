@@ -42,23 +42,34 @@
             #${ROOT_ID} {
                 display: inline-flex;
                 align-items: center;
-                gap: 6px;
-                margin-left: 12px;
+                flex: none;
+                margin: 0 12px 0 0;
                 z-index: 20;
             }
             #${ROOT_ID} button {
-                border: 0;
-                border-radius: 4px;
-                padding: 7px 12px;
-                color: #fff;
-                background: transparent;
-                font: inherit;
-                font-size: 14px;
+                box-sizing: border-box;
+                min-width: 112px;
+                border: 1px solid currentColor;
+                border-radius: 6px;
+                padding: 6px 12px;
+                color: inherit;
+                background: rgba(128,128,128,.18);
+                font: 500 14px/1.4 Roboto, system-ui, sans-serif;
+                white-space: nowrap;
                 cursor: pointer;
             }
-            #${ROOT_ID} button:hover,
-            #${ROOT_ID} button.active {
-                background: rgba(255,255,255,.16);
+            #${ROOT_ID} button:hover {
+                background: rgba(128,128,128,.4);
+            }
+            #${ROOT_ID} button:active {
+                transform: translateY(1px);
+            }
+            header.topbar #${ROOT_ID} {
+                margin-left: 10px;
+            }
+            @media (max-width: 599px) {
+                #${ROOT_ID} { margin-right: 6px; }
+                #${ROOT_ID} button { min-width: 88px; padding: 5px 6px; font-size: 12px; }
             }
             #opencreator-frame-host {
                 display: none;
@@ -88,7 +99,9 @@
         printerButton.style.display = 'none';
 
         root.append(openButton, printerButton);
-        toolbar.appendChild(root);
+        // Before the name of the printer, after the logo; at the end of the bar if there is no name
+        const title = toolbar.querySelector('.v-toolbar__title');
+        if (title) title.before(root); else toolbar.appendChild(root);
 
         const host = document.createElement('div');
         host.id = 'opencreator-frame-host';
