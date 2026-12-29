@@ -25,7 +25,7 @@ chmod 755 "$STUB"/*
 if [ "$(id -u)" -eq 0 ]; then U=nobody; else U="$(id -un)"; fi
 chown -R "$U" "$W" 2>/dev/null; chmod -R a+rX "$W"
 run() { local s="$1"; shift
-    local cmd=(env "PATH=$STUB:$PATH" "SYSTEMCTL_LOG=$LOG" "OC_HOME=$H" "OC_SYSTEMD_DIR=$S" "OC_SUDOERS_DIR=$SD" "OC_START_WAIT=0" "OC_SYS_BIN=$W/sysbin" "$@" bash "$W/plugin/$s")
+    local cmd=(env "PATH=$STUB:$PATH" "SYSTEMCTL_LOG=$LOG" "OC_HOME=$H" "OC_SYSTEMD_DIR=$S" "OC_SUDOERS_DIR=$SD" "OC_START_WAIT=0" "OC_SYS_BIN=$W/sysbin" "OC_NGINX_DIR=$W/nginx" "$@" bash "$W/plugin/$s")
     if [ "$(id -u)" -eq 0 ]; then runuser -u "$U" -- "${cmd[@]}"; else "${cmd[@]}"; fi; }
 
 for f in "$HERE"/*.sh "$HERE"/scripts/*.sh; do sh -n "$f" && ok "POSIX syntax $(basename "$f")" || bad "POSIX syntax $f"; done

@@ -26,8 +26,9 @@ $SUDO systemctl daemon-reload
 rm -f "$USER_MARKER"
 UI_LINK="$OWNER_HOME/opencreator-ui/opencreator-inject.js"
 if [ -L "$UI_LINK" ] && [ "$(readlink "$UI_LINK")" = "$APP_DIR/integration/opencreator-inject.js" ]; then
+    [ ! -d "${OC_NGINX_DIR:-/etc/nginx}" ] || $SUDO /usr/bin/python3 "$APP_DIR/scripts/nginx_button.py" remove || true
     rm -f "$UI_LINK"
-    echo "Removed link: $UI_LINK (the nginx configuration is left as it is)"
+    echo "Removed link: $UI_LINK"
 fi
 BRIDGE_LINK="$OWNER_HOME/.local/bin/oc-bridge"
 if [ -L "$BRIDGE_LINK" ] && [ "$(readlink "$BRIDGE_LINK")" = "$APP_DIR/bin/oc-bridge" ]; then

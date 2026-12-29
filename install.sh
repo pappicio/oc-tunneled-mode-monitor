@@ -68,15 +68,10 @@ if [ -e "$UI_LINK" ] && [ ! -L "$UI_LINK" ]; then
 fi
 run_as_owner ln -sfn "$UI_SRC" "$UI_LINK"
 echo "OK: $UI_LINK -> $UI_SRC"
-if ! grep -rqs "opencreator-inject.js" /etc/nginx/sites-enabled/; then
-    echo "WARNING: nginx does not load the integration script, so there is no OpenCreator button in Mainsail/Fluidd."
-    echo "Add to the Mainsail/Fluidd server block (/etc/nginx/sites-available/<site>):"
-    echo "    inside 'location / { ... }':"
-    echo "        sub_filter '</body>' '<script src=\"/opencreator-inject.js\"></script></body>';"
-    echo "        sub_filter_once on;"
-    echo "    and a new block:"
-    echo "        location = /opencreator-inject.js { alias $UI_LINK; }"
-    echo "then: sudo nginx -t && sudo systemctl reload nginx"
+# Fluidd and Mainsail load it through nginx: each site that has no button gets it
+if [ -d "${OC_NGINX_DIR:-/etc/nginx}" ]; then
+    $SUDO /usr/bin/python3 "$APP_DIR/scripts/nginx_button.py" add "$UI_LINK" ||
+        echo "WARNING: no OpenCreator button in Fluidd/Mainsail. The dashboard works without it, on port 8765."
 fi
 
 log "Preparing the bridge folders and the oc-bridge command..."

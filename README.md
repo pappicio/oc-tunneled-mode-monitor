@@ -105,7 +105,10 @@ Its Dashboard address is derived dynamically from the current browser protocol a
 
 No additional Dashboard port is required.
 
-The integration uses the existing Mainsail and Fluidd web-server injection configuration. The project installer does not modify Nginx, Mainsail, Fluidd or Moonraker configuration files.
+**The OpenCreator button in Fluidd and Mainsail.** Nginx adds `opencreator-inject.js` to their page. The installer looks at every site of
+Nginx (`sites-enabled/`, `conf.d/`) that serves Fluidd or Mainsail, and adds the lines only where they are missing; each one ends with
+`# OpenCreator button`. The files are saved first in `/var/backups/opencreator-nginx/`, and they are put back if `nginx -t` refuses the
+change. Uninstalling removes only those lines. The files of Mainsail, Fluidd and Moonraker are not modified.
 
 The Dashboard is served by the same HTTP server as the Klipper mode monitor.
 
