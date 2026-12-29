@@ -358,8 +358,11 @@
         }
     }
 
-    // The plugins the others stand on, on the two machines: framed in blue, updated like the others, no Remove button.
-    const ESSENTIAL = ["api-server", "opencreator-mdns", "oc-tunneled-mode-monitor", "oc-tunneled-mdns"];
+    // The plugins the others stand on, on the two machines: first in the lists, in this order (after the plugin manager), framed
+    // in blue, updated like the others, no Remove button. The others keep the order they come in, by name.
+    const ESSENTIAL = ["api-server", "opencreator-mdns", "oc-tunneled-mdns", "oc-tunneled-mode-monitor"];
+    const place = p => p.kind === "manager" ? -1 : ESSENTIAL.includes(p.id) ? ESSENTIAL.indexOf(p.id) : ESSENTIAL.length;
+    const essentialFirst = list => [...list].sort((a, b) => place(a) - place(b));
 
     function pluginCard(p) {
         const card = el("article", "oc-pl-card" + (p.highlight || ESSENTIAL.includes(p.id) ? " oc-pl-key" : ""));
@@ -518,7 +521,7 @@
 
         const grid = el("div", "oc-pl-grid");
         const test = FILTERS.find(item => item[0] === pluginFilter)[2];
-        plugins.filter(test).forEach(p => grid.appendChild(pluginCard(p)));
+        essentialFirst(plugins.filter(test)).forEach(p => grid.appendChild(pluginCard(p)));
         block.appendChild(grid);
     }
 
@@ -704,7 +707,7 @@
 
         const grid = el("div", "oc-pl-grid");
         const test = SOC_FILTERS.find(item => item[0] === socFilter)[2];
-        socReport.plugins.filter(test).forEach(plugin => grid.appendChild(socCard(plugin)));
+        essentialFirst(socReport.plugins.filter(test)).forEach(plugin => grid.appendChild(socCard(plugin)));
         block.appendChild(grid);
     }
 
