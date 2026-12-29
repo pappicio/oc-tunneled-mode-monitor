@@ -618,6 +618,27 @@ class DashboardHandler(BaseHTTPRequestHandler):
             )
             return
 
+        # API Server 1.31.0 or later: switched at once, or why not. It is told here because the macros and the page wait for it.
+        try:
+            with urlopen(Request(f"{CREATOR_API}/api/cmd/oc-screen", data=screen.encode(), method="POST"), timeout=10) as response:
+                answer = json.loads(response.read())
+            done = answer.get("success") is True
+            said = str(answer.get("stdout" if done else "stderr") or "").strip()
+            self.send_data(
+                200 if done else 409,
+                json.dumps({"success": done, "screen": screen, "message" if done else "error": said}),
+                "application/json; charset=utf-8",
+            )
+            return
+        except HTTPError as exc:
+            if exc.code != 404:
+                self.send_data(502, json.dumps({"success": False, "error": str(exc)}), "application/json; charset=utf-8")
+                return
+        except (URLError, TimeoutError, OSError, ValueError) as exc:
+            self.send_data(502, json.dumps({"success": False, "error": str(exc)}), "application/json; charset=utf-8")
+            return
+
+        # an older one: only the file that the Display Manager of the printer watches
         request = __import__("urllib.request", fromlist=["Request"]).Request(
             f"{CREATOR_API}/api/screen/{screen}",
             data=b"",

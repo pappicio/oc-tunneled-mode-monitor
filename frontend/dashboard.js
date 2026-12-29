@@ -555,7 +555,8 @@
         "oc-spaghetti": "oc-tunneled-spaghetti",
         "opencreator_notifier": "oc-tunneled-notifier",
         "opencreator_power_manager": "oc-tunneled-power-manager",
-        "oc-cfg-sync": "oc-tunneled-cfg-sync"
+        "oc-cfg-sync": "oc-tunneled-cfg-sync",
+        "display-manager": "oc-tunneled-display-manager"
     };
     // the version on the SBC of a plugin that is not on the printer, if it is installed there
     const twinOf = p => !p.installed && Object.hasOwn(TWINS, p.id)

@@ -46,6 +46,23 @@ with open(ROOT + "/frontend/dashboard.js", encoding="utf-8") as f: used = set(re
 for path in sorted(used):
     if call(path)[0] == 404: bad.append("GET " + path + " (dashboard.js)")
 
+# the screens: the command of a new API Server, or the address of an old one
+class Screens(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0); asked.append((self.path, self.rfile.read(n).decode()))
+        out = json.dumps(reply["cmd"] if "/cmd/" in self.path else {"success": True, "screen": "old"}).encode()
+        self.send_response(reply["code"] if "/cmd/" in self.path else 200); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+asked, reply, there = [], {"code": 200, "cmd": {"success": True, "stdout": "switching to helix\n"}}, dashboard.CREATOR_API
+dashboard.CREATOR_API = serve(Screens)
+code, out = call("/api/screen/helix", {})
+if (code, json.loads(out)["message"], asked) != (200, "switching to helix", [("/api/cmd/oc-screen", "helix")]): bad.append("screen: new API Server")
+reply["cmd"] = {"success": False, "stderr": "a print is running\n"}; code, out = call("/api/screen/helix", {})
+if (code, json.loads(out)["error"]) != (409, "a print is running"): bad.append("screen: refused")
+reply["code"] = 404; code, out = call("/api/screen/happy", {})
+if (code, json.loads(out)["screen"], asked[-1][0]) != (200, "old", "/api/screen/happy"): bad.append("screen: old API Server")
+dashboard.CREATOR_API = there
+
 # commands of this machine in tunneled mode
 import sbc_commands
 dashboard.is_tunneled = lambda: True

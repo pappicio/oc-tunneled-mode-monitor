@@ -318,6 +318,8 @@ Dashboard API:
 - `POST /api/screen/grumpy`
 - `POST /api/screen/helix`
 - `POST /api/screen/happy`
+
+They ask `oc-screen` of the API Server (1.31.0 or later), that switches at once or says why not (a print is running, for example).
 - `GET /api/oc-commands`, `POST /api/oc-commands/run` (OpenCreator commands: in tunneled mode **Restart Klipper** and **Support zip** work on the SBC, where Klipper and its logs are; the others are run by the Creator's API Server. **OpenCreator update** and **Restart Creator** in tunneled mode need API Server 1.28.0 or later)
 - `GET /api/creator-plugins` (`?check=1` looks for updates), `POST /api/creator-job` (install, update, force update, remove on the Creator, run by its API Server)
 - `GET /api/creator-job`, `POST /api/creator-job/input` (output of the running command)
