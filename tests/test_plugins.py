@@ -136,6 +136,9 @@ s, e = P.job_script("remove", "aaa-first")
 check("remove keeps the data", e is None and "oc-plugin remove aaa-first --keep-data" in s)
 s, e = P.job_script("remove-all", "aaa-first")
 check("remove-all", e is None and "\noc-plugin remove aaa-first\n" in s)
+s, e = P.job_script("remove", "oc-tunneled-mdns")
+check("remove: not the essential ones", s is None and "cannot be removed" in e and P.job_script("remove-all", "oc-tunneled-mdns")[0] is None)
+check("essential ones: updated as before", P.job_script("update", "oc-tunneled-mdns")[1] is None)
 check("remove: unknown plugin", P.job_script("remove", "nope")[1] == "Unknown plugin")
 _get = P.moonraker_get
 for want, st in (("idle", {}), ("busy", {"print_stats": {"state": "printing"}}), ("busy", {"print_stats": {"state": "paused"}}),

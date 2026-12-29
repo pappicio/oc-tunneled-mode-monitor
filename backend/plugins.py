@@ -46,6 +46,7 @@ TUNNEL_DIR = Path.home() / "opencreator-tunnel"
 TUNNEL_URL = "https://github.com/FlashForge-C5-Modding-Group/opencreator-tunnel"
 OFFICIAL_MARK = "Written by OpenCreator's pi/plugin-manager/install.sh"
 MDNS_ID = "oc-tunneled-mdns"
+ESSENTIAL = (MDNS_ID, "oc-tunneled-mode-monitor")      # the others stand on them: never removed from the pages
 OWNER_URL = "https://github.com/pappicio?tab=repositories"
 CACHE_SECONDS = 600
 REMOTE_KEYS = ("no_repo", "remote_reachable", "remote_commit", "remote_message", "remote_version",
@@ -348,7 +349,7 @@ def plugin_items():
             continue
         pid = m.get("id") if isinstance(m.get("id"), str) and m.get("id") else folder.name
         item = {"id": pid, "name": m.get("name") or pid, "kind": "plugin", "installed": True,
-                "highlight": pid == MDNS_ID, "description": m.get("description", ""),
+                "highlight": pid in ESSENTIAL, "description": m.get("description", ""),
                 "author": m.get("author", ""), "version": m.get("version"), "path": str(folder),
                 "open_link": open_link(m), "repository": m.get("repo") or m.get("homepage"),
                 "branch": None, "local_commit": None, "dirty": False, "git": False}
@@ -559,6 +560,8 @@ def job_script(action, target):
         return None, "Unknown plugin"
     if action == "update":
         return "set -e\necho '>>> oc-plugin update %s'\n%s update %s\n" % (plugin["id"], ocp, q(plugin["id"])), None
+    if action in ("remove", "remove-all") and plugin["id"] in ESSENTIAL:
+        return None, "%s is needed by the other plugins: it cannot be removed from here" % plugin["name"]
     if action in ("remove", "remove-all"):
         keep = " --keep-data" if action == "remove" else ""
         return "set -e\necho '>>> oc-plugin remove %s%s'\n%s remove %s%s\n" % (

@@ -358,8 +358,11 @@
         }
     }
 
+    // The plugins the others stand on, on the two machines: framed in blue, updated like the others, no Remove button.
+    const ESSENTIAL = ["api-server", "opencreator-mdns", "oc-tunneled-mode-monitor", "oc-tunneled-mdns"];
+
     function pluginCard(p) {
-        const card = el("article", "oc-pl-card" + (p.highlight ? " oc-pl-key" : ""));
+        const card = el("article", "oc-pl-card" + (p.highlight || ESSENTIAL.includes(p.id) ? " oc-pl-key" : ""));
         card.appendChild(el("h4", "", p.name || p.id));
 
         const badges = el("div", "oc-pl-badges");
@@ -439,9 +442,8 @@
                 add("Force Update", "oc-pl-button danger", () => runAction(`Force update ${p.name}`,
                     `Discards the local changes to the tracked files of ${p.id}, then oc-plugin update. Untracked files (settings, data) are kept.`,
                     "force-update/" + encodeURIComponent(p.id)));
-            add("Remove", "oc-pl-button danger", async () => {
-                const action = await askRemove(p.name, p.id === "oc-tunneled-mode-monitor"
-                    ? "This is the Mode Monitor itself: this page will stop working." : "");
+            if (!ESSENTIAL.includes(p.id)) add("Remove", "oc-pl-button danger", async () => {
+                const action = await askRemove(p.name, "");
                 if (action) runAction(`Remove ${p.name}`, `oc-plugin remove ${p.id}` +
                     (action === "remove" ? " (settings and data kept)" : ", with its settings and data"),
                     `${action}/${encodeURIComponent(p.id)}`);
@@ -557,7 +559,8 @@
         ? (pluginData?.plugins || []).find(x => x.id === TWINS[p.id] && x.installed) : undefined;
 
     function socCard(plugin) {
-        const card = el("article", "oc-pl-card");
+        const essential = ESSENTIAL.includes(plugin.id);
+        const card = el("article", "oc-pl-card" + (essential ? " oc-pl-key" : ""));
         const twin = twinOf(plugin);
         const badges = el("div", "oc-pl-badges");
         const badge = (text, color) =>
@@ -635,12 +638,11 @@
             remove.type = "button";
             remove.disabled = socBusy;
             remove.addEventListener("click", async () => {
-                const action = await askRemove(plugin.name, plugin.id === "api-server"
-                    ? "This is the API Server itself: the SOC part of this page will stop working." : "");
+                const action = await askRemove(plugin.name, "");
                 if (action) runSoc(`Remove ${plugin.name}`, `oc-plugin remove ${plugin.id}` +
                     (action === "remove" ? " (settings and data kept)" : ", with its settings and data"), { action, id: plugin.id });
             });
-            actions.appendChild(remove);
+            if (!essential) actions.appendChild(remove);
         }
         if (actions.childNodes.length) card.appendChild(actions);
         return card;
