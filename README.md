@@ -105,7 +105,7 @@ Its Dashboard address is derived dynamically from the current browser protocol a
 
 No additional Dashboard port is required.
 
-**The "SBC Mode Monitor" button in Fluidd and Mainsail** (on the printer it is "SOC API Server")**.** Nginx adds `opencreator-inject.js` to their page. The installer looks at every site of
+**The "Mode Monitor" button in Fluidd and Mainsail** (on the printer it is "API Server")**.** Nginx adds `opencreator-inject.js` to their page. The installer looks at every site of
 Nginx (`sites-enabled/`, `conf.d/`) that serves Fluidd or Mainsail, and adds the lines only where they are missing; each one ends with
 `# OpenCreator button`. The files are saved first in `/var/backups/opencreator-nginx/`, and they are put back if `nginx -t` refuses the
 change. Uninstalling removes only those lines. The files of Mainsail, Fluidd and Moonraker are not modified.
