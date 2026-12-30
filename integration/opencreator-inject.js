@@ -48,7 +48,7 @@
             }
             #${ROOT_ID} button {
                 box-sizing: border-box;
-                min-width: 112px;
+                min-width: 150px;
                 border: 1px solid currentColor;
                 border-radius: 6px;
                 padding: 6px 12px;
@@ -69,7 +69,7 @@
             }
             @media (max-width: 599px) {
                 #${ROOT_ID} { margin-right: 6px; }
-                #${ROOT_ID} button { min-width: 88px; padding: 5px 6px; font-size: 12px; }
+                #${ROOT_ID} button { min-width: 116px; padding: 5px 6px; font-size: 12px; }
             }
             #opencreator-frame-host {
                 display: none;
@@ -91,7 +91,7 @@
 
         const openButton = document.createElement('button');
         openButton.type = 'button';
-        openButton.textContent = 'OpenCreator';
+        openButton.textContent = 'SBC Mode Monitor';
 
         const printerButton = document.createElement('button');
         printerButton.type = 'button';
