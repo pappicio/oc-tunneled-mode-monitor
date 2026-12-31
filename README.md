@@ -437,7 +437,6 @@ The **Plugins** section lists the real OpenCreator plugins installed on the SBC 
 - **Available:** the tunneled plugins of `my_tunneled_plugins.json` (a file of this plugin) that are not installed yet, each with its **Install** button.
 - A box for a git URL with **Install** (`oc-plugin install <url>`): any plugin repository works, yours or someone else's.
 - **First card: OC plugin manager for SBC** (`oc-plugin`). Not installed: **Install** (clones https://github.com/pappicio/oc-plugin-manager-for-SBC- into `~/oc-plugin-manager-for-SBC` and runs its `install.sh`). Installed: **Update** when GitHub has new commits, **Reinstall** (runs `install.sh` again, which also downloads the latest `oc_plugin.py`).
-- **Second card: oc-tunneled-mdns.** These two are highlighted.
 - Then every installed plugin, by name: version, author, branch, local and GitHub commit, local changes, **Open** (`open_link`), **Update** (`oc-plugin update <id>`), **Force Update** when tracked files were changed locally (discards those changes, then updates; untracked files such as settings are kept).
 - **Check for updates** checks GitHub for all of them (also once after the monitor starts). A plugin installed from a git URL is a git checkout: its commits are compared with GitHub. A plugin folder without git is checked through `repo` (or `homepage`) in its manifest, comparing the `version` with the manifest on GitHub.
 - Filters: All, Up to date, To update, Available, Local changes, Unreachable, Stopped.
@@ -468,7 +467,7 @@ Nothing can be installed, updated or removed while a print is running or paused,
 
 The job runs **in a terminal** (a pseudo-terminal made with util-linux `script`), exactly like over SSH, and the job window **is that terminal**:
 
-- the output shows live; when a script asks something (e.g. oc-tunneled-mdns: install the twin on the Creator? its IP, SSH port, user, the Creator's SSH password) you type the answer in the line below and press Enter (an empty Enter accepts the `[default]`);
+- the output shows live; when a script asks something (e.g. the IP of the Creator, SSH port, user, password) you type the answer in the line below and press Enter (an empty Enter accepts the `[default]`);
 - a question that mentions a password switches the line to hidden input; the terminal does not echo passwords either, so they never appear in the output;
 - **Ctrl+C** interrupts the script; **Close** leaves it running (with a warning).
 
@@ -485,9 +484,9 @@ The job runs **in a terminal** (a pseudo-terminal made with util-linux `script`)
 - The Dashboard reads `~/printer_data/plugins/<plugin>/opencreator-plugin.json` for a valid `open_link`: each plugin gets its own link button. The scan is refreshed with the plugin-link refresh cycle.
 - `tests/run.sh` installs and removes it in a throw-away HOME with stubbed `systemctl` and `sudo`.
 
-## mDNS
+## Address of the Creator
 
-The installer also installs the **oc-tunneled-mdns** plugin through oc-plugin if it is missing (so the SBC is `opencreatorsbc.local` and finds the Creator as `opencreatorsoc.local`). It runs with `OC_MDNS_NO_PEER=1`: the Creator side (opencreator-mdns) is installed by the api-server there. If it fails, the Mode Monitor still works.
+From OpenCreator's link (`oc-plugin link`), checked every 60 s and saved as `creator_ip` in `config.json`; else mDNS if it is there; else the saved one. The mDNS plugins are not needed. The switch of the screen (`oc-screen`) goes to the Creator through the link, signed.
 
 ## HappyScreen page (2.11.0)
 
@@ -518,7 +517,7 @@ oc-bridge list | cmds | del <chiave>
 oc-bridge --local ...                # bacheca/comandi di questo SBC
 ```
 
-L'IP della Creator gia' risolto e' tenuto in `~/printer_data/bridge/data/creator_ip` (rinnovato ogni 60 s), cosi' nessuna richiesta aspetta mDNS.
+L'IP della Creator gia' risolto e' tenuto in `~/printer_data/bridge/data/creator_ip` (rinnovato ogni 60 s), cosi' nessuna richiesta aspetta la rete.
 La temperatura dell'SBC va su `/api/data/sbc_temp` (con ricaduta su `/api/pitemp` se l'api-server e' vecchio).
 
 ## Klipper sections for other plugins (2.13.0)
@@ -543,17 +542,15 @@ machines, and installs the missing ones:
 
 | Machine | Plugin | What it is for |
 |---|---|---|
-| Creator 5 (SoC) | [opencreator-mdns](https://github.com/pappicio/opencreator-mdns) | the name `opencreatorsoc.local` |
 | Creator 5 (SoC) | [api-server](https://github.com/pappicio/api-server) | dashboard of the Creator, SoC / tunneled switch, sync with the SBC |
 | SBC | [oc-plugin manager for SBC](https://github.com/pappicio/oc-plugin-manager-for-SBC-) | `oc-plugin` on the SBC: installs and starts its plugins |
 | SBC | `oc-tunneled-mode-monitor` (this plugin) | dashboard of the SBC, SoC / tunneled switch, sync with the Creator |
-| SBC | [oc-tunneled-mdns](https://github.com/pappicio/oc-tunneled-mdns) | the name `opencreatorsbc.local` |
 
 For itself, this plugin also installs or checks:
 
 - `config.json` with the Creator address, the bridge folders with `oc-bridge`, the Mainsail / Fluidd button file and a limited sudo rule; removes the old systemd version
 
-- **At install** it asks the IP address of the Creator (suggested when `opencreatorsoc.local` answers), user `[opencreator]`,
+- **At install** it asks the IP address of the Creator (suggested when the two are linked), user `[opencreator]`,
   SSH port `[22]` and password.
 - What is already there is updated only when its repository has a newer version; its settings stay. The password goes to `ssh` only and is not stored.
 - **An update** asks for the other machine only if something is missing there or too old.

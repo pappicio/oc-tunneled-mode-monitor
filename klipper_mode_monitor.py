@@ -10,6 +10,7 @@ import time
 import urllib.request
 import subprocess
 import shutil
+import sys
 import threading
 import socket
 
@@ -40,11 +41,18 @@ try:
 except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
     raise SystemExit(f"Invalid or missing configuration file {CONFIG_FILE}: {exc}")
 
-# Current IPv4 for the connections; the name itself until it resolves.
-try:
-    CREATOR_IP = socket.gethostbyname(CREATOR_NAME)
-except OSError:
-    CREATOR_IP = CREATOR_NAME
+_BACKEND_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backend")
+if _BACKEND_DIR not in sys.path:
+    sys.path.insert(0, _BACKEND_DIR)
+import oc_net  # noqa: E402
+
+# Current IPv4 for the connections: OpenCreator's link knows it, else the name; the name itself until it resolves.
+CREATOR_IP = oc_net.linked()
+if not CREATOR_IP:
+    try:
+        CREATOR_IP = socket.gethostbyname(CREATOR_NAME)
+    except OSError:
+        CREATOR_IP = CREATOR_NAME
 
 API = f"http://{CREATOR_IP}:{API_PORT}/api/status"
 
@@ -88,7 +96,7 @@ def log(message):
 
 
 # ============================================================
-# CREATOR 5 mDNS IP MONITOR
+# CREATOR 5 IP MONITOR
 # ============================================================
 
 def atomic_write_json(path, data, indent):
@@ -127,6 +135,10 @@ def mdns_log(key, message):
 
 
 def resolve_ipv4(host):
+    known = oc_net.known(host)
+    if known:
+        mdns_log(host, "%s: %s" % (host, known))
+        return known
     try:
         addresses = socket.getaddrinfo(
             host, API_PORT, socket.AF_INET, socket.SOCK_STREAM
@@ -140,7 +152,10 @@ def resolve_ipv4(host):
 
 
 def get_local_radxa_ipv4():
-    """Read the Radxa LAN IPv4 directly from wlan0."""
+    """This machine, as the printer sees it; else what wlan0 has."""
+    mine = oc_net.own()
+    if mine:
+        return mine
     try:
         result = subprocess.run(
             ["ip", "-4", "-o", "addr", "show", "dev", "wlan0", "scope", "global"],
@@ -276,9 +291,9 @@ def add_plugin_links(address):
                 host, item_port = None, None
             if item_port == port and host in (MDNS_HOST, address):
                 present = True
-                if host == address:
+                if host == MDNS_HOST:
                     item["href"] = parsed._replace(
-                        netloc="%s:%d" % (MDNS_HOST, port)).geturl()
+                        netloc="%s:%d" % (address, port)).geturl()
                     changed = True
             elif item.get("title") == title:
                 present = True
@@ -286,7 +301,7 @@ def add_plugin_links(address):
         if not present and port_open(address, port):
             navigation.append({
                 "title": title,
-                "href": "http://%s:%d%s" % (MDNS_HOST, port, path),
+                "href": "http://%s:%d%s" % (address, port, path),
                 "target": "_blank",
                 "icon": icon,
                 "position": position,
@@ -298,9 +313,11 @@ def add_plugin_links(address):
         atomic_write_json(NAVI_FILE, navigation, 2)
 
 
-def update_notifier_url(address):
-    """Notifier resolves the tunneled host dynamically; nothing to rewrite."""
-    return
+def refresh_menu(address):
+    """The links of the plugins of both machines follow their addresses."""
+    oc_navi.NAVI = NAVI_FILE
+    oc_navi.main(["refresh"])
+
 
 def mdns_host_monitor():
     global CREATOR_NAME
@@ -315,7 +332,7 @@ def mdns_host_monitor():
             dashboard_module.RADXA_IP = radxa_ip
 
         if creator_ip:
-            # The standard name answers: that is what goes into the files.
+            # The address goes into the files: no name needed.
             CREATOR_NAME = MDNS_HOST
             # Memory first, then each file on its own.
             apply_creator_ip(creator_ip)
@@ -325,9 +342,9 @@ def mdns_host_monitor():
             except Exception as exc:
                 mdns_log("add_plugin_links", "Menu links error: %s" % exc)
 
-            for step in (save_creator_ip, update_navi, update_notifier_url):
+            for step in (refresh_menu, save_creator_ip, update_navi):
                 try:
-                    step(MDNS_HOST)
+                    step(creator_ip)
                     MDNS_LAST_STATE.pop(step.__name__, None)
                 except Exception as exc:
                     mdns_log(step.__name__,
@@ -1360,12 +1377,9 @@ class FirmwareResHandler(ToolchangesHandler):
 
 import sys
 
-_BACKEND_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backend")
-if _BACKEND_DIR not in sys.path:
-    sys.path.insert(0, _BACKEND_DIR)
-
 from dashboard_server import DashboardHandler
 import bridge
+import oc_navi
 
 
 def detect_lan_networks():

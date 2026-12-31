@@ -15,6 +15,8 @@ from urllib.parse import quote, unquote, urlsplit, parse_qs
 from plugins import (collect_plugins, discover_local_plugin_links, check_password, check_user,
                      start_job, job_status, job_input)
 from urllib.request import Request, urlopen
+
+import oc_net
 import sbc_commands
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -47,7 +49,7 @@ CREATOR_API = load_creator_api()
 CREATOR_NAME = urlsplit(CREATOR_API).hostname
 
 
-# Filled by the mDNS thread of klipper_mode_monitor.py.
+# Filled by the address thread of klipper_mode_monitor.py.
 RADXA_IP = None
 
 
@@ -422,7 +424,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
         if path == "/api/go-soc":
             self.send_response(302)
-            self.send_header("Location", f"http://{CREATOR_NAME}:8765/go_soc")
+            self.send_header("Location", f"http://{urlsplit(CREATOR_API).hostname}:8765/go_soc")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             return
@@ -635,7 +637,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
         # API Server 1.31.0 or later: switched at once, or why not. It is told here because the macros and the page wait for it.
         try:
-            with urlopen(Request(f"{CREATOR_API}/api/cmd/oc-screen", data=screen.encode(), method="POST"), timeout=10) as response:
+            with oc_net.send(Request(f"{CREATOR_API}/api/cmd/oc-screen", data=screen.encode(), method="POST"), timeout=10) as response:
                 answer = json.loads(response.read())
             done = answer.get("success") is True
             said = str(answer.get("stdout" if done else "stderr") or "").strip()

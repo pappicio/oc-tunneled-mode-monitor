@@ -29,6 +29,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import oc_net
+
 DATA_MAX = 4096
 CMD_BODY_MAX = 16384
 OUT_MAX = 16384
@@ -266,11 +268,13 @@ CREATOR_IP_MAX_AGE = 300  # il monitor lo rinnova ogni 60 s
 def creator_base():
     """http://<IP della Creator>:8765.
 
-    Le richieste vanno sempre su IP (piu' veloce di mDNS):
+    0) l'IP che conosce il link di OpenCreator (oc-plugin link). Altrimenti:
     1) creator_ip in config.json se e' gia' un IP;
     2) l'IP che il mode monitor tiene aggiornato nella bacheca locale (chiave creator_ip);
     3) altrimenti risolve il nome una volta (e se non risolve usa il nome).
     """
+    if oc_net.linked():
+        return f"http://{oc_net.linked()}:8765"
     config_path = Path(os.environ.get("OC_CONFIG_FILE")
                        or Path.home() / "printer_data" / "config" / "config.json")
     creator = str(json.loads(config_path.read_text(encoding="utf-8"))["creator_ip"]).strip()
@@ -294,7 +298,7 @@ def request(base, method, path, body=None, timeout=10, headers=None):
     req = urllib.request.Request(base + path, data=data, method=method,
                                  headers=dict(headers or {}, **{"Content-Type": "text/plain"}))
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with (oc_net.send if path.startswith("/api/cmd/") else urllib.request.urlopen)(req, timeout=timeout) as resp:
             return resp.status, json.loads(resp.read().decode("utf-8") or "{}")
     except urllib.error.HTTPError as exc:
         try:

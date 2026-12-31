@@ -52,7 +52,7 @@ def check(name, cond):
 data = P.collect_plugins(force=True)
 ids = [p["id"] for p in data["plugins"]]
 check("manager first, mdns second, then by name", ids[:4] == ["oc-plugin-manager-for-SBC", "oc-tunneled-mdns", "aaa-first", "zzz-other"])
-check("manager and mdns highlighted", [p["id"] for p in data["plugins"] if p["highlight"]] == ["oc-plugin-manager-for-SBC", "oc-tunneled-mdns"])
+check("only the manager highlighted: mdns is not needed any more", [p["id"] for p in data["plugins"] if p["highlight"]] == ["oc-plugin-manager-for-SBC"])
 check("oc-plugin found", data["oc_plugin"] is True)
 mdns = data["plugins"][1]
 check("git checkout detected", mdns["git"] and mdns["local_commit"] and mdns["repository"].endswith("oc-tunneled-mdns.git"))
@@ -135,8 +135,8 @@ s, e = P.job_script("remove", "aaa-first")
 check("remove keeps the data", e is None and "oc-plugin remove aaa-first --keep-data" in s)
 s, e = P.job_script("remove-all", "aaa-first")
 check("remove-all", e is None and "\noc-plugin remove aaa-first\n" in s)
-s, e = P.job_script("remove", "oc-tunneled-mdns")
-check("remove: not the essential ones", s is None and "cannot be removed" in e and P.job_script("remove-all", "oc-tunneled-mdns")[0] is None)
+check("remove: mdns can go", P.job_script("remove", "oc-tunneled-mdns")[1] is None)
+check("remove: not the essential ones", P.ESSENTIAL == ("oc-tunneled-mode-monitor",))
 check("essential ones: updated as before", P.job_script("update", "oc-tunneled-mdns")[1] is None)
 check("remove: unknown plugin", P.job_script("remove", "nope")[1] == "Unknown plugin")
 _get = P.moonraker_get
@@ -226,7 +226,7 @@ off = {p["id"]: p for p in P.collect_plugins()["available"]}
 check("catalog first, by ID", off["oc-tunneled-wled"]["name"] == "Theirs" and off["oc-tunneled-wled"]["source"] == "unofficial")
 check("only ours: own", off["oc-tunneled-spaghetti"]["source"] == "own")
 src = {p["id"]: p.get("source") for p in P.collect_plugins()["plugins"]}
-check("installed: own, or nowhere", src["oc-tunneled-mdns"] == "own" and src["aaa-first"] == "" and src["oc-plugin-manager-for-SBC"] is None)
+check("installed: own, or nowhere", src["oc-tunneled-mdns"] == "" and src["aaa-first"] == "" and src["oc-plugin-manager-for-SBC"] is None)
 check("catalog first, by repository, no double", "renamed" in off and "oc-tunneled-midi" not in off)
 P.MY_PLUGINS = home / "missing.json"
 check("no list: nothing available, no error", P.collect_plugins()["available"] == [])

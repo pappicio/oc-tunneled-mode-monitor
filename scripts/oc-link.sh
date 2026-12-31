@@ -1,13 +1,14 @@
 #!/bin/sh
-# oc-link.sh: links the Creator (tunneled) and the SBC with OpenCreator's own "oc-plugin link", from either of the two.
+# oc-link.sh: links the Creator and the SBC with OpenCreator's own "oc-plugin link", from either of the two.
 # The same file is in api-server and oc-tunneled-mode-monitor; run by install / update, or by hand:
 #   sh scripts/oc-link.sh [--ask]        (--ask: also if the answer was no before)
 #
 # It types for you what https://opencreatorcfw.github.io/cfw/rpi-klipper/link/ explains: the Creator makes the key, the
 # SBC gets it. The key goes through SSH only: never on a command line, on the screen or in a file of this plugin.
 #
-# Does nothing in SoC mode, when they are already linked, during a print or without a terminal. It always exits 0:
-# API Server and Mode Monitor talk to each other as before, with or without the link.
+# Does nothing when they are already linked (they do it by themselves over the USB cable), during a print or without a
+# terminal. In SoC mode an OpenCreator older than 2026-12-31 refuses: nothing is changed then. It always exits 0.
+# With the link the plugins find each other without mDNS, and what they write on the other machine is signed.
 # OC_PEER_OUT=file: the answers already given to oc-peer.sh.
 set -u
 
@@ -26,7 +27,6 @@ if [ -d "$SOC_ROOT" ]; then
     SIDE=soc; OCP="$SOC_ROOT/plugin-manager/oc-plugin"
     PLUGINS="$SOC_ROOT/plugins"; NO="$SOC_ROOT/.oc-link-no"
     PEER_NAME=SBC; PEER_MDNS=opencreatorsbc.local; PEER_USER=pi
-    [ -x "$SOC_ROOT/tunneled/tunneled.sh" ] || exit 0       # SoC mode: there is only one machine
 else
     SIDE=sbc; OCP="$(command -v oc-plugin 2>/dev/null)" || exit 0
     PLUGINS="${OC_PLUGINS_DIR:-}"; NO="$HOME/printer_data/.oc-link-no"
@@ -55,13 +55,14 @@ if [ -n "${OC_PEER_OUT:-}" ] && [ -f "$OC_PEER_OUT" ]; then
 fi
 say ""
 say "===== Link the printer and the SBC ====="
-say "OpenCreator's link lets each of the two manage the plugins of the other without SSH, in tunneled mode."
+say "OpenCreator's link lets each of the two find the other and manage its plugins, without SSH."
 say "Whoever has its key can manage the plugins on both, on the printer as root. It can be undone: oc-plugin link --remove"
 ask "Link the printer and the SBC?" Y/n
 case "$ANSWER" in n|N|no|NO|No) : > "$NO" 2>/dev/null; undo; say "Not linked. To do it later: sh $0 --ask"; exit 0 ;; esac
 rm -f "$NO"
 if [ -z "$P_HOST" ]; then
-    P_HOST="$( { avahi-resolve-host-name -4 "$PEER_MDNS" || resolvectl query -4 --legend=no "$PEER_MDNS" ||
+    P_HOST="$(sed -n 's/.*"address"[[:space:]]*:[[:space:]]*"\([0-9.]*\)".*/\1/p' "$PLUGINS/.link.json" 2>/dev/null | head -n 1)"
+    [ -n "$P_HOST" ] || P_HOST="$( { avahi-resolve-host-name -4 "$PEER_MDNS" || resolvectl query -4 --legend=no "$PEER_MDNS" ||
         getent ahostsv4 "$PEER_MDNS"; } 2>/dev/null | grep -Eo '[0-9]{1,3}(\.[0-9]{1,3}){3}' | head -n 1)"
     ask "$PEER_NAME IP address" "$P_HOST"; P_HOST="$ANSWER"
 fi

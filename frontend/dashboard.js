@@ -56,10 +56,21 @@
             : state;
     };
 
+    const MINE = "opencreatorsbc.local";
+    // The names in the links of the plugins are only labels: the browser gets the address, no mDNS needed.
+    const addresses = {};
+    const keepAddresses = data => {
+        const n = data?.network || {};
+        if (n.creator_ip) addresses["opencreatorsoc.local"] = n.creator_ip;
+        if (n.radxa_ip) addresses["opencreatorsbc.local"] = n.radxa_ip;
+    };
+    const byIp = link => String(link || "").replace(/^(https?:\/\/)(opencreators(?:oc|bc)\.local)(?=[:/]|$)/i,
+        (all, scheme, name) => scheme + (addresses[name.toLowerCase()] || (name.toLowerCase() === MINE ? location.hostname : name)));
+
     // In soc mode Klipper runs on the other side: link to its Mainsail.
     const showRemote = (info, data) => {
         if (data.soc?.mode !== "soc") return;
-        const host = data.network?.creator_hostname || "opencreatorsoc.local";
+        const host = data.network?.creator_ip || "opencreatorsoc.local";
         for (const line of info.querySelectorAll("[data-remote] .oc-value")) {
             const link = el("a", "", "On SoC ↗");
             link.href = `${window.location.protocol}//${host}/`;
@@ -106,7 +117,7 @@
                     : "oc-plugin-link",
                 item.name || item.id
             );
-            button.href = item.open_link;
+            button.href = byIp(item.open_link);
             button.target = "_blank";
             button.rel = "noopener noreferrer";
             bar.appendChild(button);
@@ -375,7 +386,7 @@
 
     // The plugins the others stand on, on the two machines: first in the lists, in this order (after the plugin manager), framed
     // in blue, updated like the others, no Remove button. The others keep the order they come in, by name.
-    const ESSENTIAL = ["api-server", "opencreator-mdns", "oc-tunneled-mdns", "oc-tunneled-mode-monitor"];
+    const ESSENTIAL = ["api-server", "oc-tunneled-mode-monitor"];
     const place = p => p.kind === "manager" ? -1 : ESSENTIAL.includes(p.id) ? ESSENTIAL.indexOf(p.id) : ESSENTIAL.length;
     const essentialFirst = list => [...list].sort((a, b) => place(a) - place(b));
 
@@ -435,7 +446,7 @@
         const actions = el("div", "oc-pl-actions");
         if (/^https?:\/\//i.test(p.open_link || "")) {
             const open = el("a", "oc-pl-button primary oc-pl-open", "Open");
-            open.href = p.open_link;
+            open.href = byIp(p.open_link);
             open.target = "_blank";
             open.rel = "noopener noreferrer";
             actions.appendChild(open);
@@ -634,7 +645,7 @@
                 card.appendChild(el("p", "oc-pl-warning", `${sv.name}: ${sv.detail}`));
         }
         const actions = el("div", "oc-pl-actions");
-        const link = plugin.open_link || (twin && twin.open_link) || "";
+        const link = byIp(plugin.open_link || (twin && twin.open_link));
         if (/^https?:\/\//i.test(link)) {
             const open = el("a", "oc-pl-button primary oc-pl-open", "Open");
             open.href = link;
@@ -1377,6 +1388,7 @@
     }
 
     function render(data, pluginsData, syncData, pluginLinks) {
+        keepAddresses(data);
         const content = document.getElementById("oc-dashboard-content");
         const active = document.activeElement;
         urlCaret = active && active.id === "oc-pl-url" ? active.selectionStart : null;
@@ -1393,7 +1405,7 @@
 
         row(
             info,
-            "SBC name: " + (addresses.radxa_hostname || "opencreatorsbc.local") + " - IP:",
+            "SBC IP:",
             addresses.radxa_ip || "Unavailable",
             addresses.radxa_ip ? "good" : "bad",
             "oc-sbc-row"
@@ -1401,7 +1413,7 @@
 
         row(
             info,
-            "SOC name: " + (addresses.creator_hostname || "opencreatorsoc.local") + " - IP:",
+            "SOC IP:",
             addresses.creator_ip || "Unavailable",
             data.creator.reachable ? "good" : "bad",
             "oc-sbc-row"

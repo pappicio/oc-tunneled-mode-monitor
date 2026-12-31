@@ -129,14 +129,6 @@
       "note": "Page: http://<SBC IP>:8085/."
     },
     {
-      "id": "oc-tunneled-mdns",
-      "name": "OpenCreator Tunneled mDNS (SBC)",
-      "author": "pappicio",
-      "description": "SBC side of OpenCreator mDNS: announces opencreatorsbc.local. Can install opencreator-mdns on the Creator 5 over SSH.",
-      "url": "https://github.com/pappicio/oc-tunneled-mdns.git",
-      "note": "The other pappicio plugins need it."
-    },
-    {
       "id": "oc-tunneled-usb-activity-led",
       "name": "OpenCreator USB Activity LED",
       "author": "pappicio",
