@@ -9,7 +9,7 @@
 # Does nothing when they are already linked (they do it by themselves over the USB cable), during a print or without a
 # terminal. In SoC mode an OpenCreator older than 2026-12-31 refuses: nothing is changed then. It always exits 0.
 # With the link the plugins find each other without mDNS, and what they write on the other machine is signed.
-# OC_PEER_OUT=file: the answers already given to oc-peer.sh.
+# OC_PEER_OUT=file: the answers already given to oc-peer.sh. OC_LINK_YES=1: the user has just given the SBC to use, no question.
 set -u
 
 SOC_ROOT=/usr/data/opencreator
@@ -57,7 +57,7 @@ say ""
 say "===== Link the printer and the SBC ====="
 say "OpenCreator's link lets each of the two find the other and manage its plugins, without SSH."
 say "Whoever has its key can manage the plugins on both, on the printer as root. It can be undone: oc-plugin link --remove"
-ask "Link the printer and the SBC?" Y/n
+if [ "${OC_LINK_YES:-}" = 1 ]; then ANSWER=y; else ask "Link the printer and the SBC?" Y/n; fi      # just asked for the SBC
 case "$ANSWER" in n|N|no|NO|No) : > "$NO" 2>/dev/null; undo; say "Not linked. To do it later: sh $0 --ask"; exit 0 ;; esac
 rm -f "$NO"
 if [ -z "$P_HOST" ]; then
@@ -82,24 +82,32 @@ fi
 # shellcheck disable=SC2086
 there() { ssh $SSH_KEEP -p "$P_PORT" -l "$P_USER" "$P_HOST" "$1" 2> /dev/tty; }     # the password is asked on the terminal
 key() { sed -n 's/^ *\(\([0-9a-f]\{4\}-\)\{7\}[0-9a-f]\{4\}\) *$/\1/p' | head -n 1; }
-LINE="Now run"
+# Run on the SBC, the key on stdin: the service of the link on the printer has just been started, and needs a while to answer
+# shellcheck disable=SC2016
+TRY='read -r K; n=0
+while :; do
+    R="$(printf "%s\n" "$K" | oc-plugin link "$AT" 2>&1)"
+    case "$R" in *refused*|*"timed out"*|*unreachable*) n=$((n + 1)); [ "$n" -ge 14 ] || { sleep 3; continue; } ;; esac
+    break
+done
+printf "%s\n" "$R"'
 if [ "$SIDE" = soc ]; then
     KEY="$(printf '%s\n' "$LINKED" | key)"
     ME="$(ip -4 route get "$P_HOST" 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1)"
     [ -n "$KEY" ] && [ -n "$ME" ] || { undo; say "WARNING: not linked: oc-plugin link gave no key, or no network address here"; exit 0; }
-    OUT="$(printf '%s\n' "$KEY" | there "PATH=/usr/local/bin:\$PATH oc-plugin link $ME 2>&1")"
+    OUT="$(printf '%s\n' "$KEY" | there "PATH=/usr/local/bin:\$PATH; AT=$ME; $TRY")"
 else
     # on the Creator only root manages the plugins; the user "opencreator" is root already
     MAKE="PATH=\$PATH:/opt/bin; O=$SOC_ROOT/plugin-manager/oc-plugin; [ \"\$(id -u)\" = 0 ] && exec sh \$O link 2>&1; echo not root"
     OUT="$(there "$MAKE" < /dev/null)"
     KEY="$(printf '%s\n' "$OUT" | key)"
-    case "$OUT" in *"$LINE"*) [ -z "$KEY" ] || OUT="$(printf '%s\n' "$KEY" | ocp link "$P_HOST" 2>&1)" ;; esac
+    [ -z "$KEY" ] || OUT="$(printf '%s\n' "$KEY" | AT="$P_HOST" sh -c "$TRY")"
 fi
 KEY=""
 case "$OUT" in
     *"Linked with"*) say "[OK] The printer and the SBC are linked. Try: oc-plugin --on $([ "$SIDE" = soc ] && echo sbc || echo printer) list" ;;
     *"invalid choice"*|*"not found"*) undo; say "WARNING: not linked: the oc-plugin on the $PEER_NAME is too old for the link. Update it, then: sh $0" ;;
-    *) undo; say "WARNING: not linked: $(printf '%s\n' "$OUT" | grep -v "$LINE" | tail -n 1)"
+    *) undo; say "WARNING: not linked: $(printf '%s\n' "$OUT" | tail -n 1)"
        say "By hand: https://opencreatorcfw.github.io/cfw/rpi-klipper/link/" ;;
 esac
 exit 0

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import glob
 import json
 import ipaddress
 import os
@@ -319,8 +320,24 @@ def refresh_menu(address):
     oc_navi.main(["refresh"])
 
 
+def has_klipper():
+    """Klipper on this machine: without it, it only runs plugins for a printer in SoC mode. Looked at again every minute."""
+    home = os.path.expanduser("~")
+    return (any(os.path.isdir(os.path.join(home, name, "klippy")) for name in ("klipper", "kalico"))
+            or any(glob.glob(folder + "/klipper*.service") for folder in ("/etc/systemd/system", "/lib/systemd/system")))
+
+
+def tell_klipper():
+    """On the board of the Creator: its API Server refuses tunneled mode when there is no Klipper here."""
+    value = "1" if has_klipper() else "0"
+    bridge.data_put("sbc_klipper", value)           # here too: the installers of the printer read it
+    bridge.remote_put("sbc_klipper", value, base="http://%s:%d" % (CREATOR_IP, API_PORT))
+
+
 def mdns_host_monitor():
     global CREATOR_NAME
+
+    bridge.data_put("sbc_klipper", "1" if has_klipper() else "0")
 
     while True:
         creator_ip = resolve_ipv4(MDNS_HOST)
@@ -342,6 +359,11 @@ def mdns_host_monitor():
             except Exception as exc:
                 mdns_log("add_plugin_links", "Menu links error: %s" % exc)
 
+            try:
+                tell_klipper()
+            except Exception as exc:
+                mdns_log("tell_klipper", "Creator not told about Klipper: %s" % exc)
+
             for step in (refresh_menu, save_creator_ip, update_navi):
                 try:
                     step(creator_ip)
@@ -354,6 +376,10 @@ def mdns_host_monitor():
             address = resolve_ipv4(CREATOR_NAME)
             if address:
                 apply_creator_ip(address)
+                try:
+                    tell_klipper()
+                except Exception:
+                    pass
 
         time.sleep(MDNS_CHECK_INTERVAL)
 
