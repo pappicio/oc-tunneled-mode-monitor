@@ -47,7 +47,7 @@ TUNNEL_URL = "https://github.com/FlashForge-C5-Modding-Group/opencreator-tunnel"
 OFFICIAL_MARK = "Written by OpenCreator's pi/plugin-manager/install.sh"
 MDNS_ID = "oc-tunneled-mdns"
 ESSENTIAL = (MDNS_ID, "oc-tunneled-mode-monitor")      # the others stand on them: never removed from the pages
-OWNER_URL = "https://github.com/pappicio?tab=repositories"
+MY_PLUGINS = Path(__file__).resolve().parents[1] / "my_tunneled_plugins.json"
 CACHE_SECONDS = 600
 REMOTE_KEYS = ("no_repo", "remote_reachable", "remote_commit", "remote_message", "remote_version",
                "updates_available", "local_ahead", "comparison_status", "error")
@@ -393,12 +393,48 @@ def folder_stamp():
         return None
 
 
+def catalog_entries(path):
+    """The plugins of a catalog file ({"plugins": [...]}), without what is not usable."""
+    try:
+        entries = json.loads(path.read_text(encoding="utf-8"))["plugins"]
+        return [e for e in entries if isinstance(e, dict) and all(isinstance(e.get(k), str) and e[k] for k in ("id", "url"))]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def same_repo(a, b):
+    return a.strip().rstrip("/").removesuffix(".git").lower() == b.strip().rstrip("/").removesuffix(".git").lower()
+
+
+def available_plugins(items):
+    """The plugins of my_tunneled_plugins.json that are not installed here. One that is also in OpenCreator's catalog
+    (the copy oc-plugin keeps), by ID or by repository, is shown as it is there."""
+    catalog = catalog_entries(PLUGINS_DIR / ".catalog.json")
+    here = {p["id"] for p in items}
+    out = []
+    for mine in catalog_entries(MY_PLUGINS):
+        entry = next((e for e in catalog if e["id"] == mine["id"] or same_repo(e["url"], mine["url"])), None)
+        e = entry or mine
+        if e["id"] in here or mine["id"] in here or not URL_RE.match(e["url"]):
+            continue
+        out.append({"id": e["id"], "name": e.get("name") or e["id"], "kind": "plugin", "installed": False,
+                    "description": e.get("description", ""), "author": e.get("author", ""), "note": e.get("note", ""),
+                    "repository": e["url"], "catalog": entry is not None})
+    return out
+
+
 def collect_plugins(force=False, remote=False):
+    """What is installed is in "plugins", as always (the installers and the API Server read it); the others in "available"."""
+    data = installed_plugins(force, remote)
+    return {**data, "available": available_plugins(data["plugins"])}
+
+
+def installed_plugins(force=False, remote=False):
     now = time.time()
     stamp = folder_stamp()
     with _lock:
         if not force and not remote and _cache["plugins"] is not None and _cache["stamp"] == stamp and now - _cache["time"] < CACHE_SECONDS:
-            return {"plugins": refresh_services(_cache["plugins"]), "cached": True, "user": current_user(), "owner_url": OWNER_URL,
+            return {"plugins": refresh_services(_cache["plugins"]), "cached": True, "user": current_user(),
                     "oc_plugin": oc_plugin_bin() is not None}
         previous = {p["id"]: p for p in (_cache["plugins"] or [])}
         items = [pm_item()] + plugin_items()
@@ -413,7 +449,7 @@ def collect_plugins(force=False, remote=False):
                             it[k] = old[k]
         refresh_services(items)
         _cache.update(time=now, plugins=items, stamp=stamp)
-        return {"plugins": items, "cached": False, "user": current_user(), "owner_url": OWNER_URL,
+        return {"plugins": items, "cached": False, "user": current_user(),
                 "oc_plugin": oc_plugin_bin() is not None}
 
 

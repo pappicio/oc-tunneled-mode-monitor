@@ -1,0 +1,155 @@
+{
+  "plugins": [
+    {
+      "id": "oc-tunneled-enable-cancel-print",
+      "name": "Enable Cancel Print",
+      "author": "pappicio",
+      "description": "Makes Cancel stop a print during print start (heating, homing, mesh).",
+      "url": "https://github.com/pappicio/oc-tunneled-enable-cancel-print.git"
+    },
+    {
+      "id": "oc-tunneled-cfg-sync",
+      "name": "OC Tunneled Config Sync",
+      "author": "pappicio",
+      "description": "OpenCreator Config Sync for the SBC: compares the Klipper configs of the OpenCreator repository, the printer and the SBC, two at a time and in both directions, by sections, macros and calibrations, and aligns them only after confirmation, with backups. In Python. Page on port 8791.",
+      "url": "https://github.com/pappicio/oc-tunneled-cfg-sync.git",
+      "note": "Page: http://<SBC IP>:8791/. Nothing is written without confirmation, and every write is backed up."
+    },
+    {
+      "id": "oc-tunneled-display-manager",
+      "name": "OC Tunneled Display Manager",
+      "author": "pappicio",
+      "description": "OpenCreator Display Manager for the SBC: switches the touchscreen of the printer between HappyScreen, GrumpyScreen and HelixScreen with the SCREEN_ macros and the dashboards, in tunneled and in SoC mode, and keeps it on the right Moonraker. In Python, nothing stays in memory on the printer.",
+      "url": "https://github.com/pappicio/oc-tunneled-display-manager.git"
+    },
+    {
+      "id": "oc-tunneled-jukebox",
+      "name": "OC Tunneled Jukebox",
+      "author": "pappicio",
+      "description": "OpenCreator Jukebox for the SBC: plays Christmas songs with the X/Y motors and the bass with the bed, in tunneled and in SoC mode. Web page (port 8794) to choose, repeat, import and export melodies in RTTTL format. In Python, nothing runs on the printer.",
+      "url": "https://github.com/pappicio/oc-tunneled-jukebox.git",
+      "note": "Page: http://<SBC IP>:8794/."
+    },
+    {
+      "id": "oc-tunneled-macro-importer",
+      "name": "OC Tunneled Macro Importer",
+      "author": "pappicio",
+      "description": "Tunneled only: groups the Klipper macros in the Fluidd and/or Mainsail of the SBC by category, when Klipper restarts or macros.json changes. Keeps your own changes.",
+      "url": "https://github.com/pappicio/oc-tunneled-macro-importer.git"
+    },
+    {
+      "id": "oc-tunneled-midi",
+      "name": "OC Tunneled MIDI",
+      "author": "pappicio",
+      "description": "OpenCreator MIDI for the SBC: MIDI files on the buzzer of the printer, from a web page, from macros, from HappyScreen or when a print ends, in tunneled and in SoC mode. In Python, nothing stays in memory on the printer. Page on port 8795.",
+      "url": "https://github.com/pappicio/oc-tunneled-midi.git",
+      "note": "Page: http://<SBC IP>:8795/."
+    },
+    {
+      "id": "oc-tunneled-mode-monitor",
+      "name": "OC Tunneled Mode Monitor",
+      "author": "pappicio",
+      "description": "Tunneled only: SoC/Tunneled mode monitor, toolchange and nozzle-hours sync, and the OpenCreator Dashboard on port 8765.",
+      "url": "https://github.com/pappicio/oc-tunneled-mode-monitor.git"
+    },
+    {
+      "id": "oc-tunneled-notifier",
+      "name": "OC Tunneled Notifier",
+      "author": "pappicio",
+      "description": "For the SBC: OpenCreator Notifier, follows the prints in tunneled and in SoC mode. Print, macro and plugin notifications with photo on Telegram, Discord, ntfy, Home Assistant and more (15 providers), through Apprise on the SBC or on another machine.",
+      "url": "https://github.com/pappicio/oc-tunneled-notifier.git"
+    },
+    {
+      "id": "oc-tunneled-power-manager",
+      "name": "OC Tunneled Power Manager",
+      "author": "pappicio",
+      "description": "OpenCreator Power Manager for the SBC: smart plugs, relays and hosts switched by the print, by macros and by printer events, with safe OFF after cooldown and energy costs. It can also switch the printer on again. In Python, nothing runs on the printer. Page on port 8890.",
+      "url": "https://github.com/pappicio/oc-tunneled-power-manager.git",
+      "note": "Page: http://<SBC IP>:8890/."
+    },
+    {
+      "id": "oc-tunneled-spaghetti",
+      "name": "OC Tunneled Spaghetti",
+      "author": "pappicio",
+      "description": "OC Spaghetti for the SBC: detects failed prints (spaghetti) from the camera of the printer, with the PrintGuard models on NCNN. Pause, cancel, alert or nozzles off after a timeout. In Python, nothing runs on the printer. Web page on port 8793.",
+      "url": "https://github.com/pappicio/oc-tunneled-spaghetti.git",
+      "note": "Page: http://<SBC IP>:8793/. It can miss failures and give false alarms: start with alert only."
+    },
+    {
+      "id": "oc-tunneled-wireguard",
+      "name": "OC Tunneled WireGuard",
+      "author": "pappicio",
+      "description": "WireGuard VPN of the printer running on the SBC: it works with the printer off too, and nothing runs on the Creator 5. Users with QR codes and .conf files, roles, on and off also from HappyScreen, live page, admin login. In Python. Page on port 8792.",
+      "url": "https://github.com/pappicio/oc-tunneled-wireguard.git",
+      "note": "Page: http://<SBC IP>:8792/."
+    },
+    {
+      "id": "oc-tunneled-wled",
+      "name": "OC Tunneled WLED",
+      "author": "pappicio",
+      "description": "OpenCreator WLED for the SBC: drives a WLED strip from the printer state. Heating gradient, a glow that follows the carriage, pause, complete and cooldown effects, layer effects with an editor. In Python, nothing runs on the printer. Settings page on port 8790.",
+      "url": "https://github.com/pappicio/oc-tunneled-wled.git",
+      "note": "Page: http://<SBC IP>:8790/. \"Receive UDP realtime\" must be enabled in WLED (Config > Sync)."
+    },
+    {
+      "id": "oc-zsafe-home",
+      "name": "OC Z Safe Home",
+      "author": "pappicio",
+      "description": "Skips the blind safe_z_home z_hop when the bed was left near the bottom (saved Z >= position_max - z_hop - margin).",
+      "url": "https://github.com/pappicio/oc-zsafe-home.git",
+      "note": "For tunneled mode, where Klipper runs on the SBC."
+    },
+    {
+      "id": "oc-tunneled-afc-restore-patch",
+      "name": "OpenCreator AFC Restore Patch",
+      "author": "pappicio",
+      "description": "Tunneled only: runtime patch of AFC `restore_pos`, so a tool change no longer re-applies the saved X/Y.",
+      "url": "https://github.com/pappicio/oc-tunneled-afc-restore-patch.git"
+    },
+    {
+      "id": "oc-tunneled-c5-pickup-patch",
+      "name": "OpenCreator C5 Pickup Patch",
+      "author": "pappicio",
+      "description": "Tunneled only: runtime patch of the Creator 5 toolchanger (tool pickup and C5_HOME_FOR_PRINT).",
+      "url": "https://github.com/pappicio/oc-tunneled-c5-pickup-patch.git"
+    },
+    {
+      "id": "oc-tunneled-kalico-update-fix",
+      "name": "OpenCreator Kalico Update Fix",
+      "author": "pappicio",
+      "description": "Tunneled only: hides the Moonraker update-manager 'unofficial remote' warnings for the Creator 5 Kalico fork.",
+      "url": "https://github.com/pappicio/oc-tunneled-kalico-update-fix.git"
+    },
+    {
+      "id": "oc-tunneled-kscreen-view",
+      "name": "OpenCreator KlipperScreen Remote Viewer",
+      "author": "pappicio",
+      "description": "Tunneled only: web page on port 8085 that shows the KlipperScreen display live and lets you use it: only what changes is sent, compressed.",
+      "url": "https://github.com/pappicio/oc-tunneled-kscreen-view.git",
+      "note": "Page: http://<SBC IP>:8085/."
+    },
+    {
+      "id": "oc-tunneled-mdns",
+      "name": "OpenCreator Tunneled mDNS (SBC)",
+      "author": "pappicio",
+      "description": "SBC side of OpenCreator mDNS: announces opencreatorsbc.local. Can install opencreator-mdns on the Creator 5 over SSH.",
+      "url": "https://github.com/pappicio/oc-tunneled-mdns.git",
+      "note": "The other pappicio plugins need it."
+    },
+    {
+      "id": "oc-tunneled-usb-activity-led",
+      "name": "OpenCreator USB Activity LED",
+      "author": "pappicio",
+      "description": "Tunneled only: blinks the SBC status LED on every USB serial gadget (gser) transfer to the printer.",
+      "url": "https://github.com/pappicio/oc-tunneled-usb-activity-led.git"
+    },
+    {
+      "id": "oc-tunneled-opi-pwm-fan",
+      "name": "Orange Pi PWM Fan Controller",
+      "author": "pappicio",
+      "description": "Controls a 4-wire PWM fan (25 kHz, such as Noctua) on an Orange Pi Zero 3W, and shows its speed in Klipper, in SoC and in tunneled mode.",
+      "url": "https://github.com/pappicio/oc-tunneled-opi-pwm-fan.git",
+      "note": "Only for the Orange Pi Zero 3W, with a 4-wire fan wired to it."
+    }
+  ]
+}

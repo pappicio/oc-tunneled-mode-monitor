@@ -499,8 +499,6 @@ a.oc-pl-button { display: inline-block; text-decoration: none; }
 .oc-pl-card.oc-pl-key { border-color: #3487e8; box-shadow: 0 0 0 1px #3487e8 inset; }
 .oc-pl-card.oc-pl-key h4 { font-weight: 800; }
 .oc-pl-intro { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 12px; }
-.oc-pl-owner { margin: 0; color: #e5e7eb; font-weight: 600; }
-.oc-pl-owner a { color: #60a5fa; }
 .oc-pl-install { display: flex; gap: 8px; flex-wrap: wrap; }
 .oc-pl-install input { flex: 1 1 320px; }
 .oc-modal-user { color: #94a3b8; }

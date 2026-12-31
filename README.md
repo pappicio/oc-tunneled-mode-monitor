@@ -434,19 +434,35 @@ Both are required for the complete Creator 5 and Radxa integration, including mo
 
 The **Plugins** section lists the real OpenCreator plugins installed on the SBC with `oc-plugin` (`~/printer_data/plugins/`). The old "Community Projects" (folders with an `oc_tunneled_component` file) are gone.
 
-- **All pappicio tunneled plugins here:** link to https://github.com/pappicio?tab=repositories (new tab), and a box for a git URL with **Install** (`oc-plugin install <url>`): any plugin repository works, yours or someone else's.
+- **Available:** the tunneled plugins of `my_tunneled_plugins.json` (a file of this plugin) that are not installed yet, each with its **Install** button.
+- A box for a git URL with **Install** (`oc-plugin install <url>`): any plugin repository works, yours or someone else's.
 - **First card: OC plugin manager for SBC** (`oc-plugin`). Not installed: **Install** (clones https://github.com/pappicio/oc-plugin-manager-for-SBC- into `~/oc-plugin-manager-for-SBC` and runs its `install.sh`). Installed: **Update** when GitHub has new commits, **Reinstall** (runs `install.sh` again, which also downloads the latest `oc_plugin.py`).
 - **Second card: oc-tunneled-mdns.** These two are highlighted.
 - Then every installed plugin, by name: version, author, branch, local and GitHub commit, local changes, **Open** (`open_link`), **Update** (`oc-plugin update <id>`), **Force Update** when tracked files were changed locally (discards those changes, then updates; untracked files such as settings are kept).
 - **Check for updates** checks GitHub for all of them (also once after the monitor starts). A plugin installed from a git URL is a git checkout: its commits are compared with GitHub. A plugin folder without git is checked through `repo` (or `homepage`) in its manifest, comparing the `version` with the manifest on GitHub.
-- Filters: All, Up to date, To update, Local changes, Unreachable.
+- Filters: All, Up to date, To update, Available, Local changes, Unreachable, Stopped.
+
+`my_tunneled_plugins.json` has the format of the [plugin-catalog](https://github.com/FlashForge-C5-Modding-Group/plugin-catalog): `{"plugins": [ ... ]}`, with one entry for each plugin:
+
+```json
+{
+  "id": "oc-tunneled-example",
+  "name": "OC Tunneled Example",
+  "author": "pappicio",
+  "description": "What it does.",
+  "url": "https://github.com/pappicio/oc-tunneled-example.git",
+  "note": "Anything to know before installing."
+}
+```
+
+A plugin that is also in OpenCreator's catalog (same `id` or same repository) is listed once, as it is there. A plugin whose version for the printer is installed on the Creator shows *Installed on the printer as* instead of the button.
 
 Install and update ask the password of the SBC user the monitor runs as (e.g. `pi`; the dialog suggests it, and another one is refused because the jobs run as that user). It is checked with `unix_chkpwd`, then the action runs as a separate systemd unit (`oc-plugin-job`) so it survives when `oc-plugin` restarts this monitor. Blocked while printing or paused.
 
 The Dashboard has two lists with the same buttons (Open, Update, Force Update, Remove, Install):
 
 - **SBC Plugins**: the ones in `~/printer_data/plugins` on this host.
-- **SOC Plugins**: the ones on the Creator, installed and available in the catalog, through its API Server (1.20.1 or later).
+- **SOC Plugins**: the ones on the Creator, installed and available, through its API Server (1.35.0 or later also lists the plugins of its own `api-server_my_plugins.json`).
 
 Nothing can be installed, updated or removed while a print is running or paused, nor while Klipper is busy (calibration, homing, any macro): these operations can restart Klipper or Moonraker. **Remove** keeps the plugin's saved data unless the box is ticked. Installing and removing ask user and password: the SBC user for SBC Plugins, an SSH account of the Creator for SOC Plugins. Updating asks them for SBC Plugins only, whose scripts need `sudo`.
 

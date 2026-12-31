@@ -118,7 +118,8 @@
     const FILTERS = [
         ["all", "All", () => true],
         ["ok", "Up to date", isUpToDate],
-        ["upd", "To update", p => p.updates_available > 0 || !p.installed],
+        ["upd", "To update", p => p.updates_available > 0 || (!p.installed && p.kind === "manager")],
+        ["avail", "Available", p => !p.installed && p.kind !== "manager" && !socTwinOf(p)],
         ["dirty", "Local changes", p => p.dirty],
         ["off", "Unreachable", p => p.installed && !p.no_repo && p.remote_reachable === false],
         ["down", "Stopped", p => (p.services || []).some(x => x.state !== "running")]
@@ -370,7 +371,9 @@
 
         const badges = el("div", "oc-pl-badges");
         const badge = (text, color) => badges.appendChild(el("span", `oc-pl-badge ${color}`, text));
-        if (!p.installed) badge("Not installed", "orange");
+        const socTwin = socTwinOf(p);
+        if (socTwin) badge(`Installed on the printer as: ${socTwin.name || socTwin.id}`, "green");
+        else if (!p.installed) badge("Not installed", p.kind === "manager" ? "orange" : "blue");
         else if (p.no_repo) badge("No GitHub repo", "gray");
         else if (p.remote_reachable === null || p.remote_reachable === undefined) badge("Not checked", "gray");
         else if (!p.remote_reachable) badge("GitHub unavailable", "red");
@@ -409,6 +412,7 @@
             link.rel = "noopener noreferrer";
             card.appendChild(link);
         }
+        if (!p.installed && p.note) card.appendChild(el("p", "oc-pl-note", p.note));
         if (p.error && p.installed) card.appendChild(el("p", "oc-project-warning", `GitHub: ${p.error}`));
         for (const sv of p.services || []) if (sv.state === "crashing" && sv.detail)
             card.appendChild(el("p", "oc-project-warning", `${sv.name}: ${sv.detail}`));
@@ -438,7 +442,10 @@
                 add(p.git ? "Reinstall" : "Install from GitHub", "oc-pl-button", () => runAction(`Reinstall ${p.name}`,
                     "Run install.sh again: downloads the latest oc_plugin.py and refreshes the boot service. Installed plugins are kept.", "pm-update"));
             }
-        } else if (p.installed && pluginData?.oc_plugin) {
+        } else if (!p.installed) {
+            if (!socTwin && pluginData?.oc_plugin) add("Install", "oc-pl-button primary oc-pl-inst", () => runAction(`Install ${p.name}`,
+                `oc-plugin install ${p.repository}`, "install-url", { url: p.repository }));
+        } else if (pluginData?.oc_plugin) {
             if (p.updates_available > 0) add("Update", "oc-pl-button primary", () => runAction(`Update ${p.name}`,
                 `oc-plugin update ${p.id}`, "update/" + encodeURIComponent(p.id)));
             if (p.git && p.dirty)
@@ -464,16 +471,8 @@
         urlCaret = null;
         block.replaceChildren(el("h3", "", "SBC Plugins"));
 
-        // where the plugins are, and install by URL
+        // install any plugin by its git URL
         const intro = el("div", "oc-pl-intro");
-        const line = el("p", "oc-pl-owner");
-        line.appendChild(document.createTextNode("All pappicio tunneled plugins here: "));
-        const owner = el("a", "", pluginData?.owner_url || "https://github.com/pappicio?tab=repositories");
-        owner.href = pluginData?.owner_url || "https://github.com/pappicio?tab=repositories";
-        owner.target = "_blank";
-        owner.rel = "noopener noreferrer";
-        line.appendChild(owner);
-        intro.appendChild(line);
         const form = el("form", "oc-pl-install");
         const url = el("input", "oc-modal-input");
         url.type = "url";
@@ -507,7 +506,7 @@
         bar.append(check, el("span", "oc-pl-message", pluginMessage || pluginData?.error || ""));
         block.appendChild(bar);
 
-        const plugins = pluginData?.plugins || [];
+        const plugins = sbcPlugins();
         const tiles = el("div", "oc-pl-tiles");
         for (const [key, label, test] of FILTERS) {
             const tile = button("", key === pluginFilter ? "oc-pl-tile active" : "oc-pl-tile", () => {
@@ -564,6 +563,11 @@
     // the version on the SBC of a plugin that is not on the printer, if it is installed there
     const twinOf = p => !p.installed && Object.hasOwn(TWINS, p.id)
         ? (pluginData?.plugins || []).find(x => x.id === TWINS[p.id] && x.installed) : undefined;
+    // the other way round: the version on the printer of a plugin that is not on the SBC
+    const socTwinOf = p => p.installed ? undefined
+        : (socReport?.plugins || []).find(x => x.installed && Object.hasOwn(TWINS, x.id) && TWINS[x.id] === p.id);
+    // the plugins on the SBC, then the ones that can be installed there
+    const sbcPlugins = () => [...(pluginData?.plugins || []), ...(pluginData?.available || [])];
 
     function socCard(plugin) {
         const essential = ESSENTIAL.includes(plugin.id);
@@ -631,7 +635,7 @@
         if (!plugin.installed && plugin.note) card.appendChild(el("p", "oc-pl-note", plugin.note));
         if (!plugin.installed && plugin.author) card.appendChild(el("small", "", `By ${plugin.author}`));
         if (!plugin.installed) {
-            if (plugin.compatible !== false && !twin) add("Install", "oc-pl-button primary oc-pl-inst", `Install ${plugin.name}`, `oc-plugin install ${plugin.id}`,
+            if (plugin.compatible !== false && !twin) add("Install", "oc-pl-button primary oc-pl-inst", `Install ${plugin.name}`, `oc-plugin install ${plugin.own ? plugin.url : plugin.id}`,
                 { action: "install", id: plugin.id });
         } else {
             if (plugin.update === "update")
@@ -732,6 +736,7 @@
         }
         socBusy = false;
         drawSoc();
+        drawPlugins();       // which ones are on the printer
     }
 
     // Plugins are installed and removed only with the Creator's SSH account; updates just ask to confirm.

@@ -54,7 +54,6 @@ ids = [p["id"] for p in data["plugins"]]
 check("manager first, mdns second, then by name", ids[:4] == ["oc-plugin-manager-for-SBC", "oc-tunneled-mdns", "aaa-first", "zzz-other"])
 check("manager and mdns highlighted", [p["id"] for p in data["plugins"] if p["highlight"]] == ["oc-plugin-manager-for-SBC", "oc-tunneled-mdns"])
 check("oc-plugin found", data["oc_plugin"] is True)
-check("owner link", data["owner_url"] == "https://github.com/pappicio?tab=repositories")
 mdns = data["plugins"][1]
 check("git checkout detected", mdns["git"] and mdns["local_commit"] and mdns["repository"].endswith("oc-tunneled-mdns.git"))
 zzz = data["plugins"][3]
@@ -212,5 +211,21 @@ check("git check: files untouched", (inst / "a").read_text() == "1" and P.git(in
 sh("git", "remote", "set-url", "origin", str(g / "missing.git"), cwd=inst)
 r = P.check_git(inst, "main", head)
 check("git check: unreachable reported", r["remote_reachable"] is False and r["error"].startswith("git fetch"))
+
+# my_tunneled_plugins.json: the plugins of ours that are not installed; OpenCreator's catalog comes first
+real = json.loads(P.MY_PLUGINS.read_text(encoding="utf-8"))["plugins"]
+check("own list: valid, no doubles", len({e["id"] for e in real}) == len(real) > 15 and all(P.URL_RE.match(e["url"]) and e["name"] and e["description"] for e in real))
+data = P.collect_plugins(force=True)
+off = {p["id"]: p for p in data["available"]}
+check("available: apart, not the installed ones", "oc-tunneled-mdns" not in off and "oc-tunneled-wled" in off and not any(p["id"] == "oc-tunneled-wled" for p in data["plugins"]))
+check("available: not installed, with its repository", off["oc-tunneled-wled"]["installed"] is False and off["oc-tunneled-wled"]["repository"].endswith("/oc-tunneled-wled.git"))
+(plugins_dir / ".catalog.json").write_text(json.dumps({"plugins": [
+    {"id": "oc-tunneled-wled", "name": "Theirs", "url": "https://github.com/other/wled.git"},
+    {"id": "renamed", "name": "Same repo", "url": "https://github.com/Pappicio/oc-tunneled-midi"}, {"id": 3}, "x"]}))
+off = {p["id"]: p for p in P.collect_plugins()["available"]}
+check("catalog first, by ID", off["oc-tunneled-wled"]["name"] == "Theirs" and off["oc-tunneled-wled"]["catalog"])
+check("catalog first, by repository, no double", "renamed" in off and "oc-tunneled-midi" not in off)
+P.MY_PLUGINS = home / "missing.json"
+check("no list: nothing available, no error", P.collect_plugins()["available"] == [])
 
 sys.exit(1 if fails else 0)
