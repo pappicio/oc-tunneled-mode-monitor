@@ -336,10 +336,27 @@ def tell_klipper():
     bridge.remote_put("sbc_klipper", value, base="http://%s:%d" % (CREATOR_IP, API_PORT))
 
 
+def drop_printer_folder():
+    """OpenCreator's own copying of the settings brings the folder api-server of the printer here too, where nothing uses it. Its
+    next copy to the printer would put these old files over the new ones, and bring back those of removed plugins."""
+    folder = os.path.join(os.path.expanduser("~"), "printer_data/config/api-server")
+    if not os.path.isdir(folder) or os.path.islink(folder):
+        return
+    for path in glob.glob(glob.escape(folder) + "/*.cfg"):
+        os.unlink(path)
+    if not os.listdir(folder):
+        os.rmdir(folder)
+        log("config/api-server: a copy of the printer's folder, removed")
+
+
 def local_names_monitor():
     """The tick "local names" is the same on both machines; when it changes, the menu follows at once."""
     before = names.on()
     while True:
+        try:
+            drop_printer_folder()
+        except OSError as exc:
+            mdns_log("api-server-folder", "config/api-server not removed: %s" % exc)
         try:
             names.keep_equal("http://%s:%d" % (CREATOR_IP, API_PORT) if CREATOR_IP else None)
         except Exception as exc:
