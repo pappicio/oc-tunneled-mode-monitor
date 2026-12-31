@@ -64,13 +64,100 @@
         if (n.creator_ip) addresses["opencreatorsoc.local"] = n.creator_ip;
         if (n.radxa_ip) addresses["opencreatorsbc.local"] = n.radxa_ip;
     };
-    const byIp = link => String(link || "").replace(/^(https?:\/\/)(opencreators(?:oc|bc)\.local)(?=[:/]|$)/i,
-        (all, scheme, name) => scheme + (addresses[name.toLowerCase()] || (name.toLowerCase() === MINE ? location.hostname : name)));
+    // The tick "local names": the names instead of the addresses, but only the names that this device really finds.
+    const names = { on: false, count: 0, found: {}, tried: 0, known: false };
+    const hostOf = name => (names.on && names.found[name] ? name : addresses[name]);
+    const byIp = link => String(link || "").replace(/^(https?:\/\/)([^:/]+)(?=[:/]|$)/i, (all, scheme, host) => {
+        const name = /^opencreators(?:oc|bc)\.local$/i.test(host) ? host.toLowerCase()
+            : Object.keys(addresses).find(key => addresses[key] === host);
+        return name ? scheme + (hostOf(name) || (name === MINE ? location.hostname : name)) : all;
+    });
+
+    const nameList = () => [...new Set([MINE, ...Object.keys(addresses)])].sort().reverse();
+
+    async function tryNames() {
+        names.tried = Date.now();
+        await Promise.all(nameList().map(async name => {
+            const stop = new AbortController();
+            const timer = window.setTimeout(() => stop.abort(), 5000);
+            try {
+                await fetch(`http://${name}:8765/api/data/local-names`, { mode: "no-cors", cache: "no-store", signal: stop.signal });
+                names.found[name] = true;
+            } catch (_) {
+                names.found[name] = false;
+            }
+            window.clearTimeout(timer);
+        }));
+    }
+
+    async function loadNames() {
+        try {
+            const response = await fetch("/api/data/local-names", { cache: "no-store" });
+            if (!response.ok && response.status !== 404) return;
+            const got = response.ok ? /^([01]) (\d{1,9})$/.exec((await response.json()).value) : null;
+            const on = !!got && got[1] === "1";
+            if (on !== names.on) { names.found = {}; names.tried = 0; }
+            names.on = on;
+            names.count = got ? Number(got[2]) : 0;
+            names.known = true;
+        } catch (_) {
+            return;
+        }
+        drawNames();
+        if (names.on && Date.now() - names.tried > (nameList().every(name => names.found[name]) ? 60000 : 8000)) {
+            await tryNames();
+            drawNames();
+        }
+    }
+
+    function drawNames() {
+        const line = document.getElementById("oc-names-row");
+        if (!line) return;
+        const box = line.querySelector("input");
+        box.checked = names.on;
+        box.disabled = !names.known;
+        const said = name => (names.found[name] === undefined ? "looking for it…" : names.found[name] ? "found" : "not found, using the IP");
+        line.querySelector("small").textContent = names.on
+            ? nameList().map(name => `${name}: ${said(name)}`).join(" · ")
+            : "Off: the links use the IP addresses.";
+        relink();
+    }
+
+    const relink = () => {
+        for (const link of document.querySelectorAll(".oc-plugin-link")) link.href = byIp(link.href);
+    };
+
+    function namesRow(parent) {
+        const line = el("div", "oc-names-row");
+        line.id = "oc-names-row";
+        const label = el("label");
+        const box = el("input");
+        box.type = "checkbox";
+        box.addEventListener("change", async () => {
+            box.disabled = true;
+            try {
+                const response = await fetch("/api/data/local-names", {
+                    method: "POST", headers: { "Content-Type": "text/plain" }, body: `${box.checked ? 1 : 0} ${names.count + 1}`
+                });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            } catch (problem) {
+                window.alert(`Not saved: ${problem.message}`);
+            }
+            await loadNames();
+            // the two machines need some seconds to start answering
+            if (names.on) for (const wait of [9000, 18000, 30000]) window.setTimeout(loadNames, wait);
+        });
+        label.append(box, document.createTextNode(" Try opencreatorsoc.local and opencreatorsbc.local instead of the IP addresses"));
+        line.append(label, el("small"));
+        parent.appendChild(line);
+        drawNames();
+        loadNames();
+    }
 
     // In soc mode Klipper runs on the other side: link to its Mainsail.
     const showRemote = (info, data) => {
         if (data.soc?.mode !== "soc") return;
-        const host = data.network?.creator_ip || "opencreatorsoc.local";
+        const host = (addresses["opencreatorsoc.local"] && hostOf("opencreatorsoc.local")) || "opencreatorsoc.local";
         for (const line of info.querySelectorAll("[data-remote] .oc-value")) {
             const link = el("a", "", "On SoC ↗");
             link.href = `${window.location.protocol}//${host}/`;
@@ -1510,6 +1597,7 @@
         row(info, "Screen",
             data.creator.screen || "Unknown");
         networksRow(info);
+        namesRow(info);
 
         renderControls(printer, data);
         renderSynchronization(content, syncData);

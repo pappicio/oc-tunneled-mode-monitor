@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The links of the plugins in the Mainsail menu (.theme/navi.json), by IP.
+"""The links of the plugins in the Mainsail menu (.theme/navi.json), by IP; by name while "local-names" is on (names.c, names.py).
 
 usage: oc_navi.py add|remove TITLE PORT PATH ICON POSITION
        oc_navi.py refresh           names to IP, and the IP that changed since the last time
@@ -71,18 +71,29 @@ def at(url, ip):
     return url._replace(netloc=ip + (":%d" % url.port if url.port else "")).geturl()
 
 
+def names_on():
+    try:
+        with open(os.path.join(os.environ.get("OC_API_BRIDGE_DIR") or os.environ.get("OC_BRIDGE_DIR") or (
+                "/usr/data/opencreator/bridge" if oc_net.PRINTER else os.path.expanduser("~/printer_data/bridge")),
+                "data", "local-names"), encoding="utf-8") as f:
+            return f.read(1) == "1"
+    except (OSError, ValueError):
+        return False
+
+
 def refresh(items):
     """True if something changed. Links to other hosts are not touched."""
-    old, new, move, changed = last(), {}, {}, False
+    old, new, move, changed, names = last(), {}, {}, False, names_on()
     for name in (oc_net.OTHER, oc_net.MINE):
         ip = oc_net.known(name)
         if not ip:
             if old.get(name):
                 new[name] = old[name]
             continue
-        new[name] = move[name] = ip
+        new[name] = ip
+        move[ip if names else name] = name if names else ip
         if old.get(name) and old[name] != ip:
-            move[old[name]] = ip
+            move[old[name]] = name if names else ip
     for item in items:
         url, host, _ = parts(item)
         if host in move and host != move[host]:

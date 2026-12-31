@@ -533,3 +533,8 @@ a.oc-pl-button { display: inline-block; text-decoration: none; }
 
 .oc-touch-row { justify-content: flex-start; gap: 10px; cursor: pointer; }
 .oc-touch-row input { width: 18px; height: 18px; flex: none; }
+
+/* the tick of the local names: a line of its own, with what this device found */
+.oc-names-row { padding: 8px 0; }
+.oc-names-row label { cursor: pointer; }
+.oc-names-row small { display: block; margin-top: 4px; opacity: .75; }

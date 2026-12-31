@@ -225,6 +225,7 @@ def update_navi(address):
         raise ValueError("Invalid navi.json structure")
 
     changed = False
+    wanted = MDNS_HOST if names.on() else address
     for item in navigation:
         if not isinstance(item, dict) or item.get("title") != "SoC Mode":
             continue
@@ -240,7 +241,7 @@ def update_navi(address):
                 ipaddress.IPv4Address(hostname)
             except ValueError:
                 continue
-        netloc = address + (":%d" % parsed.port if parsed.port else "")
+        netloc = wanted + (":%d" % parsed.port if parsed.port else "")
         new_href = parsed._replace(netloc=netloc).geturl()
         if new_href != href:
             item["href"] = new_href
@@ -248,7 +249,7 @@ def update_navi(address):
 
     if changed:
         atomic_write_json(NAVI_FILE, navigation, 2)
-        log("navi.json updated: %s" % address)
+        log("navi.json updated: %s" % wanted)
 
 
 # Creator plugins with a web page: listed in the tunneled Mainsail menu too.
@@ -280,6 +281,7 @@ def add_plugin_links(address):
         raise ValueError("Invalid navi.json structure")
 
     changed = False
+    wanted = MDNS_HOST if names.on() else address
     for title, port, path, icon, position in PLUGIN_LINKS:
         present = False
         for item in navigation:
@@ -292,9 +294,9 @@ def add_plugin_links(address):
                 host, item_port = None, None
             if item_port == port and host in (MDNS_HOST, address):
                 present = True
-                if host == MDNS_HOST:
+                if host != wanted:
                     item["href"] = parsed._replace(
-                        netloc="%s:%d" % (address, port)).geturl()
+                        netloc="%s:%d" % (wanted, port)).geturl()
                     changed = True
             elif item.get("title") == title:
                 present = True
@@ -302,7 +304,7 @@ def add_plugin_links(address):
         if not present and port_open(address, port):
             navigation.append({
                 "title": title,
-                "href": "http://%s:%d%s" % (address, port, path),
+                "href": "http://%s:%d%s" % (wanted, port, path),
                 "target": "_blank",
                 "icon": icon,
                 "position": position,
@@ -332,6 +334,24 @@ def tell_klipper():
     value = "1" if has_klipper() else "0"
     bridge.data_put("sbc_klipper", value)           # here too: the installers of the printer read it
     bridge.remote_put("sbc_klipper", value, base="http://%s:%d" % (CREATOR_IP, API_PORT))
+
+
+def local_names_monitor():
+    """The tick "local names" is the same on both machines; when it changes, the menu follows at once."""
+    before = names.on()
+    while True:
+        try:
+            names.keep_equal("http://%s:%d" % (CREATOR_IP, API_PORT) if CREATOR_IP else None)
+        except Exception as exc:
+            mdns_log("local-names", "Local names, the Creator was not asked: %s" % exc)
+        if names.on() != before:
+            before = not before
+            try:
+                update_navi(CREATOR_IP)
+                refresh_menu(CREATOR_IP)
+            except Exception as exc:
+                log("Local names, menu not changed: %s" % exc)
+        time.sleep(5)
 
 
 def mdns_host_monitor():
@@ -1166,6 +1186,8 @@ def main():
         name="creator-mdns-monitor",
         daemon=True
     ).start()
+    threading.Thread(target=names.serve, args=(log,), name="local-names", daemon=True).start()
+    threading.Thread(target=local_names_monitor, name="local-names-equal", daemon=True).start()
 
 
 ####################################################
@@ -1405,6 +1427,7 @@ from dashboard_server import DashboardHandler
 import bridge
 import networks
 import oc_navi
+import names
 
 
 def detect_lan_networks():
