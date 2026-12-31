@@ -539,8 +539,8 @@ For itself, this plugin also installs or checks:
 
 - **At install** it asks the IP address of the Creator (suggested when `opencreatorsoc.local` answers), user `[opencreator]`,
   SSH port `[22]` and password.
-- What is already there is never touched. The password goes to `ssh` only and is not stored.
-- **An update** asks for the other machine only if something is missing there.
+- What is already there is updated only when its repository has a newer version; its settings stay. The password goes to `ssh` only and is not stored.
+- **An update** asks for the other machine only if something is missing there or too old.
 - If the other machine is off or the password is wrong, this plugin is installed all the same.
 - The link of OpenCreator between the printer and the SBC ([oc-plugin link](https://opencreatorcfw.github.io/cfw/rpi-klipper/link/)), in tunneled mode only: it asks `Link the printer and the SBC? [Y/n]` once and then does it for you. The key travels over SSH only. API Server and Mode Monitor keep talking to each other in their own way, with or without the link. Later, from the plugin folder: `sh scripts/oc-link.sh --ask`; to undo it: `oc-plugin link --remove` on both.
 - After the link, the plugins complete the other machine **without SSH and without a password**, in tunneled and in SoC mode (`scripts/oc_setup.py`): requests between API Server and Mode Monitor signed with the key of the link. Only plugins of github.com/pappicio, never during a print. When it is not possible (no link, or an SBC where sudo wants a password) they ask for SSH as before. `oc-plugin link --remove` ends this too.
