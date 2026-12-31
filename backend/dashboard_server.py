@@ -369,8 +369,21 @@ def sbc_command(handler, body):
     return True
 
 
-def forward_to_creator(handler, path, body=None, timeout=10):
-    """Pass a request on, and the answer back as it is (errors too)."""
+def add_authors(data):
+    """The report of the API Server has no author for the installed plugins: its plain list has it."""
+    try:
+        report = json.loads(data)
+        plain = fetch_json(f"{CREATOR_API}/api/plugins", 10)
+        authors = {p.get("id"): p.get("author") for p in plain["plugins"]}
+        for p in report["plugins"]:
+            p["author"] = p.get("author") or authors.get(p.get("id")) or ""
+        return json.dumps(report, ensure_ascii=False).encode("utf-8")
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return data
+
+
+def forward_to_creator(handler, path, body=None, timeout=10, change=None):
+    """Pass a request on, and the answer back as it is (errors too), or as change() returns it."""
     headers = {}
     if body is not None:
         headers["Content-Type"] = "application/json"
@@ -382,6 +395,8 @@ def forward_to_creator(handler, path, body=None, timeout=10):
     try:
         with urlopen(request, timeout=timeout) as response:
             status, data = response.status, response.read()
+        if change:
+            data = change(data)
     except HTTPError as exc:
         status, data = exc.code, exc.read()
     except (URLError, TimeoutError, OSError) as exc:
@@ -414,7 +429,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
         if path == CREATOR_REPORT:
             check = parse_qs(parsed_url.query).get("check", ["0"])[0] == "1"
-            forward_to_creator(self, "/api/plugins/report" + ("?check=1" if check else ""), timeout=240 if check else 30)
+            forward_to_creator(self, "/api/plugins/report" + ("?check=1" if check else ""), timeout=240 if check else 30, change=add_authors)
             return
 
         if path == "/api/oc-commands" and is_tunneled():

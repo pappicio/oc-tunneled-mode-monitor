@@ -114,6 +114,9 @@
         parent.appendChild(bar);
     }
 
+    // the author, always: from the lists or the plugin itself, else the owner of its repository
+    const authorOf = p => p.author || (/github\.com[/:]([^/]+)\//.exec(p.url || p.repository || "") || [])[1] || "";
+
     // Where a plugin is listed: OpenCreator's catalog (official or not) comes first, "Own" is only in our list.
     const SOURCES = {
         official: ["Official", "green", "In OpenCreator's catalog, made or checked by its team"],
@@ -404,7 +407,7 @@
 
         card.appendChild(el("p", "", p.description || ""));
         card.appendChild(el("small", "", [
-            p.author && `By ${p.author}`,
+            authorOf(p) && `By ${authorOf(p)}`,
             p.version && `v${p.version}`,
             p.branch,
             p.git && `Local ${(p.local_commit || "?").slice(0, 7)}`,
@@ -618,6 +621,7 @@
         card.appendChild(el("small", "", plugin.installed
             ? [plugin.id, `v${plugin.version}`, plugin.commit].filter(Boolean).join(" · ")
             : plugin.id));
+        if (authorOf(plugin)) card.appendChild(el("small", "", `By ${authorOf(plugin)}`));
         card.appendChild(el("small", "", plugin.url || "Local only"));
         if (plugin.installed) {
             const own = fmtRam(plugin.ramKb);
@@ -646,7 +650,6 @@
             actions.appendChild(b);
         };
         if (!plugin.installed && plugin.note) card.appendChild(el("p", "oc-pl-note", plugin.note));
-        if (!plugin.installed && plugin.author) card.appendChild(el("small", "", `By ${plugin.author}`));
         if (!plugin.installed) {
             if (plugin.compatible !== false && !twin) add("Install", "oc-pl-button primary oc-pl-inst", `Install ${plugin.name}`, `oc-plugin install ${plugin.own ? plugin.url : plugin.id}`,
                 { action: "install", id: plugin.id });

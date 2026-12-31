@@ -419,7 +419,9 @@ def mark_sources(items):
     catalog, ours = catalog_entries(PLUGINS_DIR / ".catalog.json"), catalog_entries(MY_PLUGINS)
     for p in items:
         if p["kind"] == "plugin":
-            p["source"] = source_of(find_entry(catalog, p["id"], p.get("repository")), find_entry(ours, p["id"], p.get("repository")))
+            entry, mine = (find_entry(entries, p["id"], p.get("repository")) for entries in (catalog, ours))
+            p["source"] = source_of(entry, mine)
+            p["author"] = (entry or mine or {}).get("author") or p.get("author") or ""
 
 
 def available_plugins(items):
