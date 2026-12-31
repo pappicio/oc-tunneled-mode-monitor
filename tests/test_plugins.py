@@ -223,7 +223,10 @@ check("available: not installed, with its repository", off["oc-tunneled-wled"]["
     {"id": "oc-tunneled-wled", "name": "Theirs", "url": "https://github.com/other/wled.git"},
     {"id": "renamed", "name": "Same repo", "url": "https://github.com/Pappicio/oc-tunneled-midi"}, {"id": 3}, "x"]}))
 off = {p["id"]: p for p in P.collect_plugins()["available"]}
-check("catalog first, by ID", off["oc-tunneled-wled"]["name"] == "Theirs" and off["oc-tunneled-wled"]["catalog"])
+check("catalog first, by ID", off["oc-tunneled-wled"]["name"] == "Theirs" and off["oc-tunneled-wled"]["source"] == "unofficial")
+check("only ours: own", off["oc-tunneled-spaghetti"]["source"] == "own")
+src = {p["id"]: p.get("source") for p in P.collect_plugins()["plugins"]}
+check("installed: own, or nowhere", src["oc-tunneled-mdns"] == "own" and src["aaa-first"] == "" and src["oc-plugin-manager-for-SBC"] is None)
 check("catalog first, by repository, no double", "renamed" in off and "oc-tunneled-midi" not in off)
 P.MY_PLUGINS = home / "missing.json"
 check("no list: nothing available, no error", P.collect_plugins()["available"] == [])

@@ -455,7 +455,7 @@ The **Plugins** section lists the real OpenCreator plugins installed on the SBC 
 }
 ```
 
-A plugin that is also in OpenCreator's catalog (same `id` or same repository) is listed once, as it is there. A plugin whose version for the printer is installed on the Creator shows *Installed on the printer as* instead of the button.
+A plugin that is also in OpenCreator's catalog (same `id` or same repository) is listed once, as it is there. Each card says where the plugin comes from: *Official* and *Unofficial* (that catalog), *Own* (only in this file). A plugin whose version for the printer is installed on the Creator shows *Installed on the printer as* instead of the button.
 
 Install and update ask the password of the SBC user the monitor runs as (e.g. `pi`; the dialog suggests it, and another one is refused because the jobs run as that user). It is checked with `unix_chkpwd`, then the action runs as a separate systemd unit (`oc-plugin-job`) so it survives when `oc-plugin` restarts this monitor. Blocked while printing or paused.
 

@@ -410,6 +410,7 @@ body {
 .oc-pl-badge.blue { color: #60a5fa; }
 .oc-pl-badge.orange { color: #ffb15c; }
 .oc-pl-badge.gray { color: #94a3b8; }
+.oc-pl-badge.purple { color: #c4b5fd; }
 .oc-pl-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
 .oc-pl-button.danger { color: #f87171; }
 .oc-pl-card .oc-project-link { margin-top: 0; overflow-wrap: anywhere; }

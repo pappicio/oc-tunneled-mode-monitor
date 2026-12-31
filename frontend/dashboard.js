@@ -114,6 +114,17 @@
         parent.appendChild(bar);
     }
 
+    // Where a plugin is listed: OpenCreator's catalog (official or not) comes first, "Own" is only in our list.
+    const SOURCES = {
+        official: ["Official", "green", "In OpenCreator's catalog, made or checked by its team"],
+        unofficial: ["Unofficial", "gray", "In OpenCreator's catalog, not reviewed by its team"],
+        own: ["Own", "purple", "From pappicio's own list, not in OpenCreator's catalog"]
+    };
+    function sourceBadge(p, badge) {
+        const source = SOURCES[p.source || (p.official && p.kind !== "manager" ? "official" : "")];
+        if (source) badge(source[0], source[1]).title = source[2];
+    }
+
     const isUpToDate = p => p.installed && p.remote_reachable && !p.dirty && !(p.updates_available > 0);
     const FILTERS = [
         ["all", "All", () => true],
@@ -388,6 +399,7 @@
             if (sv.detail) b.title = sv.detail;
         }
         if (p.dirty) badge("Local changes", "red");
+        sourceBadge(p, badge);
         card.appendChild(badges);
 
         card.appendChild(el("p", "", p.description || ""));
@@ -579,12 +591,13 @@
         if (!plugin.installed) {
             if (twin) badge(`Installed on the SBC as: ${twin.name || twin.id}`, "green");
             else badge("Not installed", "blue");
-            if (plugin.official) badge("Official", "green");
+            sourceBadge(plugin, badge);
             if (plugin.compatible === false)
                 badge(`Only ${(plugin.modes || "").replace(/"/g, "").replace(/sbc/, "tunneled")}`, "gray");
         } else {
             badge(plugin.state, plugin.state === "BROKEN" ? "red"
                 : plugin.state === "enabled" ? "green" : "gray");
+            sourceBadge(plugin, badge);
             if (!plugin.catalog) badge("Not in catalog", "orange");
             if (plugin.otherOrigin) badge("Different origin", "orange");
             if (plugin.update === "ok") badge("Up to date", "green");

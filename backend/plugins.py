@@ -406,6 +406,22 @@ def same_repo(a, b):
     return a.strip().rstrip("/").removesuffix(".git").lower() == b.strip().rstrip("/").removesuffix(".git").lower()
 
 
+def source_of(entry, mine=None):
+    """Where a plugin is listed: "official" or "unofficial" in OpenCreator's catalog, else "own" (our list), else ""."""
+    return ("official" if entry.get("official") is True else "unofficial") if entry else "own" if mine else ""
+
+
+def find_entry(entries, pid, url):
+    return next((e for e in entries if e["id"] == pid or same_repo(e["url"], url or "")), None)
+
+
+def mark_sources(items):
+    catalog, ours = catalog_entries(PLUGINS_DIR / ".catalog.json"), catalog_entries(MY_PLUGINS)
+    for p in items:
+        if p["kind"] == "plugin":
+            p["source"] = source_of(find_entry(catalog, p["id"], p.get("repository")), find_entry(ours, p["id"], p.get("repository")))
+
+
 def available_plugins(items):
     """The plugins of my_tunneled_plugins.json that are not installed here. One that is also in OpenCreator's catalog
     (the copy oc-plugin keeps), by ID or by repository, is shown as it is there."""
@@ -413,19 +429,20 @@ def available_plugins(items):
     here = {p["id"] for p in items}
     out = []
     for mine in catalog_entries(MY_PLUGINS):
-        entry = next((e for e in catalog if e["id"] == mine["id"] or same_repo(e["url"], mine["url"])), None)
+        entry = find_entry(catalog, mine["id"], mine["url"])
         e = entry or mine
         if e["id"] in here or mine["id"] in here or not URL_RE.match(e["url"]):
             continue
         out.append({"id": e["id"], "name": e.get("name") or e["id"], "kind": "plugin", "installed": False,
                     "description": e.get("description", ""), "author": e.get("author", ""), "note": e.get("note", ""),
-                    "repository": e["url"], "catalog": entry is not None})
+                    "repository": e["url"], "source": source_of(entry, mine)})
     return out
 
 
 def collect_plugins(force=False, remote=False):
     """What is installed is in "plugins", as always (the installers and the API Server read it); the others in "available"."""
     data = installed_plugins(force, remote)
+    mark_sources(data["plugins"])
     return {**data, "available": available_plugins(data["plugins"])}
 
 
