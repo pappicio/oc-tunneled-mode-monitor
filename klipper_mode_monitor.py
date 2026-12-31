@@ -1086,9 +1086,10 @@ def klipperscreen_watchdog():
                 continue
 
             if mode == "soc":
-                # host goes into the file, address is for checks here.
-                host, name = CREATOR_NAME, "Creator 5 SOC"
-                address = CREATOR_IP
+                # The address, never the name: KlipperScreen cannot find opencreatorsoc.local without mDNS.
+                # When the address changes, the file follows and KlipperScreen restarts.
+                host, name = CREATOR_IP, "Creator 5 SOC"
+                address = host
             else:
                 host, name = "127.0.0.1", "Creator 5 Tunneled"
                 address = host
