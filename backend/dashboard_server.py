@@ -16,6 +16,7 @@ from plugins import (collect_plugins, discover_local_plugin_links, check_passwor
                      start_job, job_status, job_input)
 from urllib.request import Request, urlopen
 
+import networks
 import oc_net
 import sbc_commands
 
@@ -422,6 +423,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
         parsed_url = urlsplit(self.path)
         path = unquote(parsed_url.path)
 
+        if path == "/api/networks":
+            self.send_data(200, json.dumps(networks.show(self.client_address[0])), "application/json; charset=utf-8")
+            return
+
         if path == "/api/go-soc":
             self.send_response(302)
             self.send_header("Location", f"http://{urlsplit(CREATOR_API).hostname}:8765/go_soc")
@@ -538,6 +543,23 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 result = job_input(body.get("job"), body.get("text"))
             self.send_data(200, json.dumps(result, ensure_ascii=False),
                            "application/json; charset=utf-8")
+            return
+
+        if path == "/api/networks":
+            body = read_body(self)
+            code, result = 403, {"success": False, "error": "Forbidden"}
+            if self.headers.get("X-OC-Update") == "1":
+                error = check_user(body.get("user")) or check_password(body.get("password"))
+                result["error"] = error
+                if not error:
+                    try:
+                        networks.save(body.get("networks"))
+                        code, result = 200, networks.show(self.client_address[0])
+                    except ValueError as exc:
+                        code, result["error"] = 400, str(exc)
+                    except OSError as exc:
+                        code, result["error"] = 500, "Unable to save: %s" % exc
+            self.send_data(code, json.dumps(result), "application/json; charset=utf-8")
             return
 
         if path.startswith(plugins_prefix) and path != "/api/sbc-plugins/job-status":

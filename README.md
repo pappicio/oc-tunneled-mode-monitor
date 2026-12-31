@@ -484,6 +484,12 @@ The job runs **in a terminal** (a pseudo-terminal made with util-linux `script`)
 - The Dashboard reads `~/printer_data/plugins/<plugin>/opencreator-plugin.json` for a valid `open_link`: each plugin gets its own link button. The scan is refreshed with the plugin-link refresh cycle.
 - `tests/run.sh` installs and removes it in a throw-away HOME with stubbed `systemctl` and `sudo`.
 
+## Access from other networks
+
+This server answers only to the private networks (10.x, 172.16-31.x, 192.168.x); to anyone else it says `Access denied`, with the address it sees. For a VPN (Tailscale, WireGuard) or another VLAN: Dashboard, **Infos**, **Allowed networks**, one per line, for example `100.64.0.0/10` or `10.8.0.0/24`. It asks the same password as the plugins, and needs no restart. At most 16; outside the private ranges and `100.64.0.0/10` only up to a `/24`. The printer has its own list. By hand: `~/printer_data/mode-monitor-networks.txt`.
+
+Whoever is on an allowed network can do everything the page does. Do not open the port 8765 on the router.
+
 ## Address of the Creator
 
 From OpenCreator's link (`oc-plugin link`), checked every 60 s and saved as `creator_ip` in `config.json`; else mDNS if it is there; else the saved one. The mDNS plugins are not needed. The switch of the screen (`oc-screen`) goes to the Creator through the link, signed.

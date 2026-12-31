@@ -1387,6 +1387,80 @@
         block.replaceChildren(el("h3", "", "HappyScreen"), card);
     }
 
+    // Who may open this page from another network (VPN, VLAN): a list, changed with the password
+    async function openNetworks() {
+        let draft, error = "";
+        try {
+            const response = await fetch("/api/networks", { cache: "no-store" });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const now = await response.json();
+            draft = now.networks.join("\n");
+        } catch (problem) {
+            window.alert(`Unable to read the allowed networks: ${problem.message}`);
+            return;
+        }
+        for (;;) {
+            const text = await new Promise(resolve => {
+                const { back, box } = modal("Allowed networks");
+                const form = el("form", "oc-command-form");
+                const note = el("p", "", "This page answers only to the local networks. Add here the other ones that may use it.\n\nOne per line: 100.64.0.0/10 (Tailscale), 10.8.0.0/24 (a VPN), 192.168.50.0/24 (another VLAN), or a single address. The printer has its own list, on its page.\n\nWhoever is on these networks can use this page like someone at home. Never open the port 8765 on your router.");
+                note.style.whiteSpace = "pre-wrap";
+                form.appendChild(note);
+                if (error) form.appendChild(el("p", "oc-bad", error));
+                const area = el("textarea", "oc-modal-input");
+                area.rows = 5;
+                area.spellcheck = false;
+                area.placeholder = "none";
+                area.value = draft;
+                area.setAttribute("aria-label", "Allowed networks");
+                form.appendChild(area);
+                const close = value => { back.remove(); resolve(value); };
+                const actions = el("div", "oc-pl-actions");
+                const ok = el("button", "oc-pl-button primary", "Save");
+                ok.type = "submit";
+                const cancel = el("button", "oc-pl-button", "Cancel");
+                cancel.type = "button";
+                cancel.addEventListener("click", () => close(null));
+                actions.append(ok, cancel);
+                form.appendChild(actions);
+                form.addEventListener("submit", event => { event.preventDefault(); close(area.value); });
+                box.appendChild(form);
+                area.focus();
+            });
+            if (text === null) return;
+            draft = text;
+            error = "";
+            let wrong = "", answer;
+            do {
+                const login = await askLogin("Allowed networks", draft.trim() || "No other network.", "SSH account of the SBC. It is not stored.", pluginData?.user || "pi", wrong);
+                if (!login) return;
+                try {
+                    const response = await fetch("/api/networks", {
+                        method: "POST",
+                        headers: { "X-OC-Update": "1", "Content-Type": "application/json" },
+                        body: JSON.stringify({ ...login, networks: draft.trim().split(/[\s,;]+/).join(" ") })
+                    });
+                    answer = await response.json();
+                } catch (problem) {
+                    answer = { success: false, error: problem.message };
+                }
+                wrong = !answer.success && /password|user /i.test(answer.error || "") ? answer.error : "";
+            } while (wrong);
+            if (answer.success) return;
+            error = answer.error || "Not saved";
+        }
+    }
+
+    function networksRow(parent) {
+        const line = el("div", "oc-row");
+        line.appendChild(el("span", "oc-label", "Access from other networks"));
+        const open = el("button", "oc-pl-button", "Allowed networks");
+        open.type = "button";
+        open.addEventListener("click", openNetworks);
+        line.appendChild(open);
+        parent.appendChild(line);
+    }
+
     function render(data, pluginsData, syncData, pluginLinks) {
         keepAddresses(data);
         const content = document.getElementById("oc-dashboard-content");
@@ -1435,6 +1509,7 @@
             data.soc.mode ? "good" : "bad");
         row(info, "Screen",
             data.creator.screen || "Unknown");
+        networksRow(info);
 
         renderControls(printer, data);
         renderSynchronization(content, syncData);

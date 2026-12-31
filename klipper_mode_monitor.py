@@ -677,15 +677,13 @@ class ToolchangesHandler(BaseHTTPRequestHandler):
             allowed = (
                 address.is_loopback
                 or any(address in network for network in LAN_NETWORKS)
+                or networks.allowed(self.client_address[0])
             )
         except ValueError:
             allowed = False
 
         if not allowed:
-            self.send_json(403, {
-                "success": False,
-                "error": "Access denied"
-            })
+            self.send_json(403, networks.denied(self.client_address[0]))
             return False
 
         return True
@@ -1379,6 +1377,7 @@ import sys
 
 from dashboard_server import DashboardHandler
 import bridge
+import networks
 import oc_navi
 
 
@@ -1454,15 +1453,13 @@ class OpenCreatorHandler(FirmwareResHandler):
             allowed = (
                 address.is_loopback
                 or any(address in network for network in LAN_NETWORKS)
+                or networks.allowed(self.client_address[0])
             )
         except ValueError:
             allowed = False
 
         if not allowed:
-            self.send_json(403, {
-                "success": False,
-                "error": "Access denied"
-            })
+            self.send_json(403, networks.denied(self.client_address[0]))
             return False
 
         return True
@@ -1486,7 +1483,8 @@ class OpenCreatorHandler(FirmwareResHandler):
             "/api/sbc-plugins/job-status",
             "/api/synchronization", "/api/dashboard",
             "/api/plugin-links", "/api/oc-commands", "/api/creator-job",
-            "/api/creator-plugins", "/api/happyscreen"
+            "/api/creator-plugins", "/api/happyscreen",
+            "/api/networks"
         }
 
         if path in dashboard_routes or path.startswith("/assets/"):
@@ -1506,7 +1504,7 @@ class OpenCreatorHandler(FirmwareResHandler):
                         "/api/screen/happy", "/api/go-soc",
                         "/api/oc-commands/run", "/api/creator-job",
                         "/api/creator-job/input", "/api/oc-setup",
-                        "/api/happyscreen")
+                        "/api/happyscreen", "/api/networks")
         ):
             if not self.check_access():
                 return
