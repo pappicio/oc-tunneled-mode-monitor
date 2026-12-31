@@ -709,6 +709,8 @@ def make_runner(secret, askpass, commands, fifo, log_file, rc_file):
             "export SUDO_ASKPASS=%s\n"
             "export DISPLAY=\"${DISPLAY:-:0}\"\n"
             "export PATH=\"/usr/local/bin:$PATH\" TERM=dumb\n"
+            # as in scripts/start.sh: this runs outside of it
+            "export RES_OPTIONS=\"single-request-reopen timeout:2 attempts:5\"\n"
             "cd \"$HOME\" || exit 1\n") % (q(secret), q(askpass))
     if SCRIPT_BIN:
         # stdin opened read-write: the FIFO never reaches EOF while the job runs
