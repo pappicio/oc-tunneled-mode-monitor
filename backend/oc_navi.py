@@ -5,11 +5,10 @@ usage: oc_navi.py add|remove TITLE PORT PATH ICON POSITION
        oc_navi.py refresh           names to IP, and the IP that changed since the last time
 Never fails the installer: problems are only reported. The same file is in every plugin.
 """
+import glob
 import json
 import os
-import shutil
 import sys
-from datetime import datetime
 from urllib.parse import urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -52,11 +51,26 @@ def write(path, data, mode=0o644):
     os.replace(temp, path)
 
 
+def clean():
+    """The copies navi.json.bak* that the plugins left at each change. Kept when the menu itself is missing or broken."""
+    try:
+        if not os.path.isfile(NAVI):
+            return
+        load(NAVI, list)
+    except (OSError, ValueError):
+        return
+    for path in glob.glob(glob.escape(NAVI) + ".bak*"):
+        try:
+            if os.path.isfile(path) or os.path.islink(path):
+                os.unlink(path)
+        except OSError:
+            pass
+
+
 def save(items):
     mode = 0o644
     if os.path.isfile(NAVI):
         mode = os.stat(NAVI).st_mode & 0o777
-        shutil.copy2(NAVI, NAVI + ".bak." + datetime.now().strftime("%Y%m%d-%H%M%S"))
     write(NAVI, items, mode)
 
 
@@ -107,7 +121,8 @@ def refresh(items):
 def main(argv):
     action = argv[0]
     items = load(NAVI, list)
-    if action == "refresh":
+    if action == "refresh":                 # at each start too
+        clean()
         if items and refresh(items):
             save(items)
             print("Menu links updated.")

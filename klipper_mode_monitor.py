@@ -375,6 +375,8 @@ def mdns_host_monitor():
     global CREATOR_NAME
 
     bridge.data_put("sbc_klipper", "1" if has_klipper() else "0")
+    oc_navi.NAVI = NAVI_FILE
+    oc_navi.clean()         # the old copies of the menu, also when the Creator does not answer
 
     while True:
         creator_ip = resolve_ipv4(MDNS_HOST)
