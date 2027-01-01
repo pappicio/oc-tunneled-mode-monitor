@@ -492,6 +492,10 @@ This server answers only to the private networks (10.x, 172.16-31.x, 192.168.x);
 
 Whoever is on an allowed network can do everything the page does. Do not open the port 8765 on the router.
 
+## Printers with 256 MB of memory (2.20.0)
+
+HelixScreen is too big for them, and OpenCreator itself advises against it. On these printers it is not downloaded, unless you answer yes to "Install HelixScreen anyway?", and it is not among the buttons. Once installed it can be used, and both Dashboards have the button **Uninstall Helix to free RAM**, at the right of the screens; if it is the screen in use, HappyScreen is switched on first. If it was there before, install and update ask whether to uninstall it. Every answer is remembered. To have it after a no, on the printer: `sh /usr/data/opencreator/bridge/cmd/oc-screen get-helix`. GrumpyScreen and HappyScreen come from the OpenCreator repositories. With 512 MB nothing changes.
+
 ## Tunneled mode only with the cable (2.19.0)
 
 The switch to tunneled mode is there only while the printer sees the SBC on its USB port: in the Dashboard, in the Mainsail menu and on the HappyScreen page of API Server. Without the cable the macro `TUNNELED_MODE` refuses too, and says why, so that the printer is never left with nobody that drives it. The comparison of the counters between the two machines follows the same rule: without the cable only the counters of the printer are shown. Connect the cable and everything is there again.

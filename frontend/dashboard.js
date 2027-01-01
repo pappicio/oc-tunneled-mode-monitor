@@ -1059,6 +1059,43 @@
         }
     }
 
+    const askScreen = what => fetch(`/api/screen/${what}`, { method: "POST", cache: "no-store" });
+
+    // 256 MB only. The printer does it by itself, switching to another screen first: here it is only followed
+    let removingHelix = false;
+    function helixButton(on) {
+        const button = el("button", "oc-control-button oc-remove-helix", removingHelix ? "Uninstalling Helix…" : "Uninstall Helix to free RAM");
+        button.type = "button";
+        button.title = "This printer has 256 MB of memory: HelixScreen is not recommended on it";
+        button.disabled = removingHelix;
+        button.addEventListener("click", async () => {
+            if (!window.confirm("Uninstall HelixScreen from the printer?" + (on ? "\nThe screen switches to HappyScreen first." : ""))) return;
+            removingHelix = true;
+            button.disabled = true;
+            button.textContent = "Uninstalling Helix…";
+            try {
+                let response = await askScreen("remove-helix");
+                let result = await response.json();
+                if (!response.ok || !result.success) throw new Error(result.error || result.stderr || `HTTP ${response.status}`);
+                for (let i = 0; i < 80; i++) {
+                    await new Promise(done => window.setTimeout(done, 3000));
+                    response = await askScreen("status");
+                    result = await response.json();
+                    let now = null;
+                    try { now = JSON.parse(result.stdout || result.message); } catch { continue; }
+                    if (now.busy) continue;
+                    if (/not removed/.test(now.last)) throw new Error(now.last);
+                    break;
+                }
+            } catch (error) {
+                window.alert(`HelixScreen not uninstalled: ${error.message}`);
+            }
+            removingHelix = false;
+            await refresh();
+        });
+        return button;
+    }
+
     function renderControls(parent, data) {
         const controls = section(parent, "Controls");
         const actions = el("div", "oc-control-actions");
@@ -1076,7 +1113,8 @@
 
         const currentScreen = String(data.creator.screen || "").toLowerCase();
 
-        for (const screen of ["grumpy", "helix", "happy"]) {
+        // with 256 MB of memory HelixScreen only if the user has installed it all the same
+        for (const screen of data.creator.small_memory && !data.creator.helix ? ["grumpy", "happy"] : ["grumpy", "helix", "happy"]) {
             const label = {
                 grumpy: "Switch to Grumpy",
                 helix: "Switch to Helix",
@@ -1114,6 +1152,7 @@
             actions.appendChild(button);
         }
 
+        if (data.creator.small_memory && data.creator.helix) actions.appendChild(helixButton(currentScreen === "helix"));
         controls.appendChild(actions);
         renderCommands(controls, data.soc.mode);
     }

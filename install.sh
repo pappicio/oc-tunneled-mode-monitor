@@ -171,6 +171,8 @@ OC_PEER_OUT="$(mktemp)"; OC_PEER_KEEP=1; export OC_PEER_OUT OC_PEER_KEEP      # 
 sh "$APP_DIR/scripts/oc-peer.sh" sbc "${1:-}" || true
 # OpenCreator's link between the SBC and the printer (oc-plugin link): asks once, tunneled mode only. Never fatal.
 sh "$APP_DIR/scripts/oc-link.sh" || true
+# HelixScreen on a printer with 256 MB of memory: a warning, and the question whether to remove it
+python3 -I "$APP_DIR/scripts/helix_256.py" || true
 rm -f "$OC_PEER_OUT"
 fi
 

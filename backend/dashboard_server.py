@@ -275,6 +275,9 @@ def collect_dashboard():
             "screen": creator.get("screen"),
             # this SBC is on the USB port of the printer; an API Server before 1.38.0 does not say it
             "usb": creator.get("usb_sbc", True),
+            # 256 MB: no HelixScreen (API Server 1.39.0 or later)
+            "small_memory": creator.get("small_memory") is True,
+            "helix": creator.get("helix") is True,
         },
         "soc": soc,
         "updates": updates,
@@ -648,6 +651,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             "/api/screen/grumpy": "grumpy",
             "/api/screen/helix": "helix",
             "/api/screen/happy": "happy",
+            "/api/screen/remove-helix": "remove-helix",
+            "/api/screen/status": "status",
         }
 
         screen = screen_routes.get(path)

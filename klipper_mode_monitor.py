@@ -1568,7 +1568,7 @@ class OpenCreatorHandler(FirmwareResHandler):
             path.startswith("/api/synchronization/")
             or path.startswith("/api/sbc-plugins/")
             or path in ("/api/screen/grumpy", "/api/screen/helix",
-                        "/api/screen/happy", "/api/go-soc",
+                        "/api/screen/happy", "/api/screen/remove-helix", "/api/screen/status", "/api/go-soc",
                         "/api/oc-commands/run", "/api/creator-job",
                         "/api/creator-job/input", "/api/oc-setup",
                         "/api/happyscreen", "/api/networks")

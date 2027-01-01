@@ -538,3 +538,6 @@ a.oc-pl-button { display: inline-block; text-decoration: none; }
 .oc-names-row { padding: 8px 0; }
 .oc-names-row label { cursor: pointer; }
 .oc-names-row small { display: block; margin-top: 4px; opacity: .75; }
+
+/* 256 MB: at the right end of the row of the screens */
+.oc-remove-helix { margin-left: auto; }
