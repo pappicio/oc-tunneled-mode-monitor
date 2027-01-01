@@ -103,21 +103,21 @@
       "id": "oc-tunneled-afc-restore-patch",
       "name": "OpenCreator AFC Restore Patch",
       "author": "pappicio",
-      "description": "Tunneled only: runtime patch of AFC `restore_pos`, so a tool change no longer re-applies the saved X/Y.",
+      "description": "Tool changes with AFC: after the new head is picked up, the carriage does not go back to the X/Y saved before the change; the print's next move takes it where it has to go. Speed, feed rate and flow factors and absolute/relative modes are still restored. Pause, resume and errors are not changed.",
       "url": "https://github.com/pappicio/oc-tunneled-afc-restore-patch.git"
     },
     {
       "id": "oc-tunneled-c5-pickup-patch",
       "name": "OpenCreator C5 Pickup Patch",
       "author": "pappicio",
-      "description": "Tunneled only: runtime patch of the Creator 5 toolchanger (tool pickup and C5_HOME_FOR_PRINT).",
+      "description": "Homing before a print: when X and Y are already homed, no head is on the carriage and all four are docked, C5_HOME_FOR_PRINT homes only Z instead of X, Y and Z again. In every other case OpenCreator's own homing runs. Head pickup is OpenCreator's own, not changed.",
       "url": "https://github.com/pappicio/oc-tunneled-c5-pickup-patch.git"
     },
     {
       "id": "oc-tunneled-kalico-update-fix",
       "name": "OpenCreator Kalico Update Fix",
       "author": "pappicio",
-      "description": "Tunneled only: hides the Moonraker update-manager 'unofficial remote' warnings for the Creator 5 Kalico fork.",
+      "description": "Cleaner update page: hides Moonraker's warnings 'Unofficial remote url' and 'Repo not on official remote/branch' for the Creator 5 Kalico, and 'untracked source files' for the .py files that OpenCreator and the plugins link into Moonraker and Klipper. Updates work as before; real problems are still shown.",
       "url": "https://github.com/pappicio/oc-tunneled-kalico-update-fix.git"
     },
     {
