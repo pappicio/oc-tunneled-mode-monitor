@@ -273,6 +273,8 @@ def collect_dashboard():
             "reachable": "_error" not in creator,
             "mode": mode,
             "screen": creator.get("screen"),
+            # this SBC is on the USB port of the printer; an API Server before 1.38.0 does not say it
+            "usb": creator.get("usb_sbc", True),
         },
         "soc": soc,
         "updates": updates,

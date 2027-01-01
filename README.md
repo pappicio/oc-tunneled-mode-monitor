@@ -492,6 +492,12 @@ This server answers only to the private networks (10.x, 172.16-31.x, 192.168.x);
 
 Whoever is on an allowed network can do everything the page does. Do not open the port 8765 on the router.
 
+## Tunneled mode only with the cable (2.19.0)
+
+The switch to tunneled mode is there only while the printer sees the SBC on its USB port: in the Dashboard, in the Mainsail menu and on the HappyScreen page of API Server. Without the cable the macro `TUNNELED_MODE` refuses too, and says why, so that the printer is never left with nobody that drives it. The comparison of the counters between the two machines follows the same rule. Connect the cable and everything is there again.
+
+The way back to SoC mode is always there in tunneled mode, also with a broken cable.
+
 ## Names instead of addresses (2.18.0)
 
 Dashboard, **Infos**, **Try opencreatorsoc.local and opencreatorsbc.local instead of the IP addresses**. Off by default. It is one setting for both machines: changed on one page, it is on the other in a few seconds; if the other machine is off, when it is back (the last change wins).

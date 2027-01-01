@@ -1071,7 +1071,8 @@
                 window.top.location.href = "/api/go-soc";
             }
         });
-        actions.appendChild(goSoc);
+        // in SoC mode there is nothing to go back from; in tunneled mode always, also when the cable is broken
+        if (data.soc.mode !== "soc") actions.appendChild(goSoc);
 
         const currentScreen = String(data.creator.screen || "").toLowerCase();
 
@@ -1600,7 +1601,8 @@
         namesRow(info);
 
         renderControls(printer, data);
-        renderSynchronization(content, syncData);
+        // only with a tunneled mode to keep up with: an SBC that only runs plugins has no counters of its own
+        if (data.soc.mode === "tunneled" || data.creator.usb !== false) renderSynchronization(content, syncData);
         section(content, "HappyScreen").id = "oc-touch";
         drawTouch();
         loadTouch();
