@@ -494,7 +494,7 @@ Whoever is on an allowed network can do everything the page does. Do not open th
 
 ## Tunneled mode only with the cable (2.19.0)
 
-The switch to tunneled mode is there only while the printer sees the SBC on its USB port: in the Dashboard, in the Mainsail menu and on the HappyScreen page of API Server. Without the cable the macro `TUNNELED_MODE` refuses too, and says why, so that the printer is never left with nobody that drives it. The comparison of the counters between the two machines follows the same rule. Connect the cable and everything is there again.
+The switch to tunneled mode is there only while the printer sees the SBC on its USB port: in the Dashboard, in the Mainsail menu and on the HappyScreen page of API Server. Without the cable the macro `TUNNELED_MODE` refuses too, and says why, so that the printer is never left with nobody that drives it. The comparison of the counters between the two machines follows the same rule: without the cable only the counters of the printer are shown. Connect the cable and everything is there again.
 
 The way back to SoC mode is always there in tunneled mode, also with a broken cable.
 

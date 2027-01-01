@@ -1225,6 +1225,24 @@
         parent.appendChild(button);
     }
 
+    // Without the SBC on the USB cable there is nothing to compare or to copy: only what the printer counted.
+    function renderCounters(parent, data) {
+        const block = section(parent, "Counters");
+        const creator = data?.creator || data || {};
+        const card = (title, values) => {
+            const node = el("div", "oc-sync-card");
+            node.appendChild(el("h4", "", title));
+            if (!values.length) row(node, "Creator 5", "Unavailable", "bad");
+            for (const [label, value] of values) row(node, label, value);
+            block.appendChild(node);
+        };
+        const tools = parseToolchanges(creator.toolchanges);
+        card("Toolchanges", tools ? ["TOTAL", "T0", "T1", "T2", "T3"].map(key => [key, String(tools[key] ?? "—")]) : []);
+        const hours = creator.nozzle_hours || {};
+        card("Nozzle Hours", [0, 1, 2, 3].filter(i => Number.isFinite(hours[`nozzle_seconds_t${i}`]))
+            .map(i => [`T${i}`, `${(hours[`nozzle_seconds_t${i}`] / 3600).toFixed(2)} h`]));
+    }
+
     function renderSynchronization(parent, data) {
         const block = section(parent, "Data Synchronization");
         const mode = data?.mode;
@@ -1603,6 +1621,7 @@
         renderControls(printer, data);
         // only with a tunneled mode to keep up with: an SBC that only runs plugins has no counters of its own
         if (data.soc.mode === "tunneled" || data.creator.usb !== false) renderSynchronization(content, syncData);
+        else renderCounters(content, syncData);
         section(content, "HappyScreen").id = "oc-touch";
         drawTouch();
         loadTouch();
