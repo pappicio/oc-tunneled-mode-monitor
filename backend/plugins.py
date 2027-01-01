@@ -104,12 +104,17 @@ def remote_manifest_version(owner, repo, branch=None):
     return None
 
 
+CHECK_REF = "refs/opencreator/check"
+
+
 def check_git(folder, branch, local_commit):
     """git fetch, then count commits each side. Plain git over https has no API rate limit
     (api.github.com allows 60 calls an hour without a token: a few checks used it up).
-    It only updates refs in .git, never the files: the update itself is still oc-plugin's job."""
+    It writes only its own ref, never the files, FETCH_HEAD or origin/*: an oc-plugin update running in the same
+    moment reads those, and stopped with "Cannot fast-forward to multiple branches"."""
     try:
-        r = subprocess.run(["git", "-C", str(folder), "fetch", "--quiet", "origin", branch], capture_output=True,
+        r = subprocess.run(["git", "-C", str(folder), "fetch", "--quiet", "--no-write-fetch-head", "--refmap=", "origin",
+                            "+refs/heads/%s:%s" % (branch, CHECK_REF)], capture_output=True,
                            text=True, timeout=30, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"remote_reachable": False, "remote_commit": None, "updates_available": None,
@@ -118,14 +123,14 @@ def check_git(folder, branch, local_commit):
         err = (r.stderr.strip().splitlines() or ["exit %d" % r.returncode])[-1]
         return {"remote_reachable": False, "remote_commit": None, "updates_available": None,
                 "local_ahead": None, "error": "git fetch: %s" % err}
-    remote = git(folder, "rev-parse", "FETCH_HEAD")
-    counts = (git(folder, "rev-list", "--left-right", "--count", "HEAD...FETCH_HEAD") or "").split()
+    remote = git(folder, "rev-parse", CHECK_REF)
+    counts = (git(folder, "rev-list", "--left-right", "--count", "HEAD..." + CHECK_REF) or "").split()
     if not remote or len(counts) != 2:
         return {"remote_reachable": False, "remote_commit": None, "updates_available": None,
                 "local_ahead": None, "error": "git: cannot compare with origin/%s" % branch}
     ahead, behind = int(counts[0]), int(counts[1])
     return {"remote_reachable": True, "remote_commit": remote,
-            "remote_message": git(folder, "log", "-1", "--format=%s", "FETCH_HEAD") or "",
+            "remote_message": git(folder, "log", "-1", "--format=%s", CHECK_REF) or "",
             "updates_available": behind, "local_ahead": ahead,
             "comparison_status": "diverged" if ahead and behind else "behind" if behind else "ahead" if ahead else "identical",
             "error": None}
