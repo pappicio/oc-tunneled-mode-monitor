@@ -201,7 +201,8 @@ def is_on(key):
 
 def switches(manifest):
     """"switches": [{"key", "label"}] of a plugin: the Dashboard draws an on/off for each. The value is "1" or "0" on the board of
-    the bridge (/api/data/<key>), where the plugin reads it. Missing: off. "needs": the key of another one, shown only while that is on."""
+    the bridge (/api/data/<key>), where the plugin reads it. Missing: off. "needs": the key of another one, shown only while that is on.
+    "show": a line under it while it is on, {ip} is the address of the SBC."""
     found = []
     wanted = manifest.get("switches") if isinstance(manifest, dict) else None
     for one in (wanted if isinstance(wanted, list) else [])[:6]:
@@ -209,7 +210,8 @@ def switches(manifest):
         if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", key):
             continue
         needs = one.get("needs") if isinstance(one.get("needs"), str) else None
-        found.append({"key": key, "needs": needs, "label": label.strip()[:40] if isinstance(label, str) and label.strip() else key,
+        show = one.get("show").strip()[:120] if isinstance(one.get("show"), str) else None
+        found.append({"key": key, "needs": needs, "show": show or None, "label": label.strip()[:40] if isinstance(label, str) and label.strip() else key,
                       "on": is_on(key)})
     return found
 

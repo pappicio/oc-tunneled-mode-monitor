@@ -78,9 +78,12 @@
         const all = (p.installed && Array.isArray(p.switches)) ? p.switches : [];
         const drawn = new Map();
         const draw = () => {
-            for (const [one, { label, box }] of drawn) {
+            for (const [one, { label, box, line }] of drawn) {
                 box.checked = !!one.on;
                 label.hidden = !!one.needs && !all.some(other => other.key === one.needs && other.on);
+                line.hidden = label.hidden || !one.on || !one.show;
+                line.textContent = String(one.show || "").replace("{ip}", addresses["opencreatorsbc.local"]
+                    || (MINE === "opencreatorsbc.local" ? location.hostname : "<SBC IP>"));
             }
         };
         const save = async (one, on) => {
@@ -109,8 +112,9 @@
                 draw();
             });
             label.append(box, el("span", "oc-switch-slide"), document.createTextNode(one.label));
-            drawn.set(one, { label, box });
-            actions.appendChild(label);
+            const line = el("div", "oc-switch-show");
+            drawn.set(one, { label, box, line });
+            actions.append(label, line);
         }
         draw();
     }
