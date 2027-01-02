@@ -290,7 +290,7 @@ SHELLS = {"sh", "bash", "dash", "sleep", "sudo"}
 
 
 def processes():
-    """{pid: (parent, name, command line, own kB, mapped files kB)}. Own: RssAnon + RssShmem, as the API Server of the printer."""
+    """{pid: (parent, name, command line, own kB)}. Own: RssAnon + RssShmem, as the API Server of the printer."""
     out = {}
     for entry in os.listdir("/proc"):
         if not entry.isdigit():
@@ -302,8 +302,8 @@ def processes():
                 continue
             with open("/proc/%s/cmdline" % entry, "rb") as f:
                 cmd = f.read(8192).decode("utf-8", "replace").split("\0")
-            kb = {k: int(st[k].split()[0]) for k in ("RssAnon", "RssFile", "RssShmem")}
-            out[int(entry)] = (int(st["PPid"]), st["Name"].strip(), cmd, kb["RssAnon"] + kb["RssShmem"], kb["RssFile"])
+            kb = {k: int(st[k].split()[0]) for k in ("RssAnon", "RssShmem")}
+            out[int(entry)] = (int(st["PPid"]), st["Name"].strip(), cmd, kb["RssAnon"] + kb["RssShmem"])
         except (OSError, ValueError, KeyError):
             continue
     return out
@@ -322,9 +322,55 @@ def runs_from(pid, cmd, roots):
     return False
 
 
-def plugin_ram(item, procs, children):
-    """(ramKb, ramTreeKb), or (None, None) if nothing of it runs. ramKb: the programs of the plugin itself. ramTreeKb: those,
-    all they launched, and the files they map (Python, libraries...), counted once."""
+MAPPED = re.compile(r"^[0-9a-f]+-[0-9a-f]+ \S+ \S+ \S+ [1-9][0-9]* +(/.*)$")
+FILES_SECONDS = 60
+_files = {}             # {pids: (time, kB)}
+
+
+def users_of_files():
+    """{file: pids that map it}. What belongs to other users of this machine cannot be read."""
+    out = {}
+    for entry in os.listdir("/proc"):
+        if entry.isdigit():
+            try:
+                with open("/proc/%s/maps" % entry, encoding="utf-8", errors="replace") as f:
+                    found = {m.group(1) for m in map(MAPPED.match, f) if m}
+            except OSError:
+                continue
+            for path in found:
+                out.setdefault(path, set()).add(int(entry))
+    return out
+
+
+def own_files(tree, users):
+    """kB in memory of the files (programs, libraries) that only these processes use."""
+    total = 0
+    for pid in tree:
+        path, found = None, {}          # {file: {name of the line: kB}}
+        try:
+            with open("/proc/%d/smaps" % pid, encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    if line[0] in "0123456789abcdef":
+                        m = MAPPED.match(line)
+                        path = m.group(1) if m and users.get(m.group(1), set()) <= tree else None
+                    elif path and line.startswith(("Pss:", "Shared_", "Private_", "Anonymous:")):
+                        name, _, rest = line.partition(":")
+                        kb = found.setdefault(path, {})
+                        kb[name] = kb.get(name, 0) + int(rest.split()[0])
+        except (OSError, ValueError):
+            continue
+        for path, kb in found.items():
+            own = kb.get("Anonymous", 0)        # written by the program: already in its own memory
+            if len(users.get(path, ())) > 1:
+                total += max(0, kb.get("Pss", 0) - own)
+            elif not kb.get("Shared_Clean") and not kb.get("Shared_Dirty"):     # else it is shared with a process that cannot be read
+                total += max(0, kb.get("Private_Clean", 0) + kb.get("Private_Dirty", 0) - own)
+    return total
+
+
+def plugin_ram(item, procs, children, users):
+    """kB that would be free without the plugin, or None if nothing of it runs: the memory of its processes and of those they
+    launched, and the files that nobody else uses. Python and the libraries of the system serve everybody: not counted."""
     folder = item["path"]
     roots = {folder.rstrip("/") + "/", os.path.realpath(folder) + "/"}
     marker = "oc-plugin:%s:" % item["id"]
@@ -336,19 +382,25 @@ def plugin_ram(item, procs, children):
             tree.add(pid)
             queue += children.get(pid, [])
     mine |= {pid for pid in tree - mine if runs_from(pid, procs[pid][2], roots)}
-    own = [pid for pid in mine if procs[pid][1] not in SHELLS]
-    if not own:
-        return None, None
-    return sum(procs[pid][3] for pid in own), sum(procs[pid][3] for pid in tree) + max(procs[pid][4] for pid in tree)
+    if not any(procs[pid][1] not in SHELLS for pid in mine):
+        return None
+    key, now = tuple(sorted(tree)), time.monotonic()
+    if key not in _files or now - _files[key][0] > FILES_SECONDS:
+        if not users:
+            users.update(users_of_files())
+        _files[key] = (now, own_files(tree, users))
+    return sum(procs[pid][3] for pid in tree) + _files[key][1]
 
 
 def refresh_ram(items):
-    procs = processes()
+    procs, users = processes(), {}
     children = {}
     for pid, p in procs.items():
         children.setdefault(p[0], []).append(pid)
     for it in items:
-        it["ramKb"], it["ramTreeKb"] = plugin_ram(it, procs, children) if it.get("kind") == "plugin" and it.get("path") else (None, None)
+        it["ramKb"] = plugin_ram(it, procs, children, users) if it.get("kind") == "plugin" and it.get("path") else None
+    for key in [k for k in _files if not all(pid in procs for pid in k)]:
+        del _files[key]
 
 
 def refresh_services(items):

@@ -56,6 +56,7 @@
             : state;
     };
 
+    const RAM_TITLE = "What would be free without this plugin: its memory, that of the programs it launched, and the files only it uses. Shared libraries are not counted.";
     const MINE = "opencreatorsbc.local";
     // The names in the links of the plugins are only labels: the browser gets the address, no mDNS needed.
     const addresses = {};
@@ -559,9 +560,9 @@
             p.installed && !p.git && p.kind === "plugin" && "not a git checkout"
         ].filter(Boolean).join(" · ")));
         if (p.ramKb != null) {
-            card.appendChild(el("small", "oc-pl-ram", `RAM ${fmtRam(p.ramKb)}`));
-            if (p.ramTreeKb > p.ramKb + 256)
-                card.appendChild(el("small", "oc-pl-ram", `RAM with libraries and launched processes ${fmtRam(p.ramTreeKb)}`));
+            const ram = el("small", "oc-pl-ram", `RAM ${fmtRam(p.ramKb)}`);
+            ram.title = RAM_TITLE;
+            card.appendChild(ram);
         }
         const repo = (p.repository || "").replace(/\.git$/, "");
         if (/^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/.test(repo)) {
@@ -771,10 +772,8 @@
         if (plugin.installed) {
             const own = fmtRam(plugin.ramKb);
             const line = el("small", "oc-pl-ram", own ? `RAM ${own}` : "RAM: not running");
+            line.title = RAM_TITLE;
             card.appendChild(line);
-            if (plugin.ramKb != null && plugin.ramTreeKb != null && plugin.ramTreeKb > plugin.ramKb + 256) {
-                card.appendChild(el("small", "oc-pl-ram", `RAM with libraries and launched processes ${fmtRam(plugin.ramTreeKb)}`));
-            }
             for (const sv of plugin.services || []) if (sv.state === "crashing" && sv.detail)
                 card.appendChild(el("p", "oc-pl-warning", `${sv.name}: ${sv.detail}`));
         }

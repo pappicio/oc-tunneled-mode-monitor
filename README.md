@@ -496,6 +496,12 @@ On an SBC that was set up before the printer, **SOC Plugins** has the button **+
 answers. It asks in its window the IP address, user and password of the printer, installs the API Server there and links the two machines.
 The password goes to `ssh` only and is not stored. By hand: `sh scripts/add-printer.sh`.
 
+## The RAM of a plugin
+
+The number in the card of a plugin is what would be free without it: the memory of its processes and of the programs they launched, and
+the files (programs, libraries) that only it uses. Python and the libraries that others use too are not counted. If a library is used by one
+plugin only, it counts there, until another one uses it. On the printer the API Server counts in the same way.
+
 ## On/off switches of the plugins
 
 A plugin of the SBC can have switches in its card of the Dashboard, here and in the one of the printer. In its `opencreator-plugin.json`:
