@@ -56,7 +56,15 @@
             : state;
     };
 
-    const RAM_TITLE = "What would be free without this plugin: its memory, that of the programs it launched, and the files only it uses. Shared libraries are not counted.";
+    // ramKb: the memory of the plugin alone. ramTreeKb: what would be free without it. A second line only if it says something more.
+    function ramLines(card, p) {
+        card.appendChild(el("small", "oc-pl-ram", p.ramKb == null ? "RAM: not running" : `RAM ${fmtRam(p.ramKb)}`));
+        if (p.ramKb == null || !(p.ramTreeKb > p.ramKb + 32)) return;
+        const all = el("small", "oc-pl-ram", `RAM with its own libraries and launched programs ${fmtRam(p.ramTreeKb)}`);
+        all.title = "What would be free without this plugin: its memory, that of the programs it launched, and the files only it uses. Shared libraries are not counted.";
+        card.appendChild(all);
+    }
+
     const MINE = "opencreatorsbc.local";
     // The names in the links of the plugins are only labels: the browser gets the address, no mDNS needed.
     const addresses = {};
@@ -560,9 +568,7 @@
             p.installed && !p.git && p.kind === "plugin" && "not a git checkout"
         ].filter(Boolean).join(" · ")));
         if (p.ramKb != null) {
-            const ram = el("small", "oc-pl-ram", `RAM ${fmtRam(p.ramKb)}`);
-            ram.title = RAM_TITLE;
-            card.appendChild(ram);
+            ramLines(card, p);
         }
         const repo = (p.repository || "").replace(/\.git$/, "");
         if (/^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/.test(repo)) {
@@ -770,10 +776,7 @@
         if (authorOf(plugin)) card.appendChild(el("small", "", `By ${authorOf(plugin)}`));
         card.appendChild(el("small", "", plugin.url || "Local only"));
         if (plugin.installed) {
-            const own = fmtRam(plugin.ramKb);
-            const line = el("small", "oc-pl-ram", own ? `RAM ${own}` : "RAM: not running");
-            line.title = RAM_TITLE;
-            card.appendChild(line);
+            ramLines(card, plugin);
             for (const sv of plugin.services || []) if (sv.state === "crashing" && sv.detail)
                 card.appendChild(el("p", "oc-pl-warning", `${sv.name}: ${sv.detail}`));
         }

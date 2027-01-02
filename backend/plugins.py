@@ -369,8 +369,9 @@ def own_files(tree, users):
 
 
 def plugin_ram(item, procs, children, users):
-    """kB that would be free without the plugin, or None if nothing of it runs: the memory of its processes and of those they
-    launched, and the files that nobody else uses. Python and the libraries of the system serve everybody: not counted."""
+    """(ramKb, ramTreeKb), or (None, None) if nothing of it runs. ramKb: the memory of the programs of the plugin alone. ramTreeKb: what
+    would be free without it: that, the memory of what they launched, and the files that nobody else uses. Python and the libraries of
+    the system serve everybody: not counted."""
     folder = item["path"]
     roots = {folder.rstrip("/") + "/", os.path.realpath(folder) + "/"}
     marker = "oc-plugin:%s:" % item["id"]
@@ -382,14 +383,15 @@ def plugin_ram(item, procs, children, users):
             tree.add(pid)
             queue += children.get(pid, [])
     mine |= {pid for pid in tree - mine if runs_from(pid, procs[pid][2], roots)}
-    if not any(procs[pid][1] not in SHELLS for pid in mine):
-        return None
+    alone = [pid for pid in mine if procs[pid][1] not in SHELLS]
+    if not alone:
+        return None, None
     key, now = tuple(sorted(tree)), time.monotonic()
     if key not in _files or now - _files[key][0] > FILES_SECONDS:
         if not users:
             users.update(users_of_files())
         _files[key] = (now, own_files(tree, users))
-    return sum(procs[pid][3] for pid in tree) + _files[key][1]
+    return sum(procs[pid][3] for pid in alone), sum(procs[pid][3] for pid in tree) + _files[key][1]
 
 
 def refresh_ram(items):
@@ -398,7 +400,7 @@ def refresh_ram(items):
     for pid, p in procs.items():
         children.setdefault(p[0], []).append(pid)
     for it in items:
-        it["ramKb"] = plugin_ram(it, procs, children, users) if it.get("kind") == "plugin" and it.get("path") else None
+        it["ramKb"], it["ramTreeKb"] = plugin_ram(it, procs, children, users) if it.get("kind") == "plugin" and it.get("path") else (None, None)
     for key in [k for k in _files if not all(pid in procs for pid in k)]:
         del _files[key]
 

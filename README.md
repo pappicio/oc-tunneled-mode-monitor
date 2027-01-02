@@ -498,8 +498,8 @@ The password goes to `ssh` only and is not stored. By hand: `sh scripts/add-prin
 
 ## The RAM of a plugin
 
-The number in the card of a plugin is what would be free without it: the memory of its processes and of the programs they launched, and
-the files (programs, libraries) that only it uses. Python and the libraries that others use too are not counted. If a library is used by one
+**RAM** in the card of a plugin is the memory of its program alone. **RAM with its own libraries and launched programs** is what would be
+free without it: that, the memory of the programs it launched, and the files (programs, libraries) that only it uses. Python and the libraries that others use too are not counted. If a library is used by one
 plugin only, it counts there, until another one uses it. On the printer the API Server counts in the same way.
 
 ## On/off switches of the plugins
