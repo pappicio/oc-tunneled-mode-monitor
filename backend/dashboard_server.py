@@ -67,7 +67,6 @@ def load_network_info():
 OBJECTS = [
     "webhooks", "print_stats", "display_status", "virtual_sdcard", "extruder", "heater_bed", "toolhead",
     "mcu", "mcu eboard", "mcu eheaterboard", "mcu levelboard",
-    "temperature_host OrangePi3W_mcu",
     "temperature_sensor mainboard_mcu",
     "temperature_sensor toolhead_mcu",
     "heater_fan heat_fan", "heater_fan heat_fan1",
@@ -171,6 +170,15 @@ def dashboard_print_progress(status):
     return None
 
 
+def host_temperature():
+    """This board, whatever it is, from the kernel: no section of the Klipper config is needed."""
+    try:
+        with open("/sys/class/thermal/thermal_zone0/temp", encoding="ascii") as f:
+            return {"temperature": int(f.read()) / 1000}
+    except (OSError, ValueError):
+        return None
+
+
 def collect_dashboard():
     query = "&".join(quote(name, safe="") for name in OBJECTS)
     printer_data = fetch_json(
@@ -195,9 +203,10 @@ def collect_dashboard():
         "fan_generic fanM106",
     ]
 
+    host_temp = host_temperature()
     temperatures = {
-        "external_host": printer_status.get("temperature_host OrangePi3W_mcu"),
-        "radxa": printer_status.get("temperature_host OrangePi3W_mcu"),
+        "external_host": host_temp,
+        "radxa": host_temp,
         "mainboard": printer_status.get("temperature_sensor mainboard_mcu"),
         "toolhead": printer_status.get("temperature_sensor toolhead_mcu"),
         "nozzle": printer_status.get("extruder"),
