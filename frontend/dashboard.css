@@ -541,3 +541,13 @@ a.oc-pl-button { display: inline-block; text-decoration: none; }
 
 /* 256 MB: at the right end of the row of the screens */
 .oc-remove-helix { margin-left: auto; }
+
+/* on/off of a plugin ("switches" in its json) */
+.oc-switch { display: inline-flex; align-items: center; gap: 8px; padding: 6px 4px; cursor: pointer; color: #e5e7eb; }
+.oc-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.oc-switch-slide { position: relative; flex: none; width: 44px; height: 24px; border-radius: 99px; background: #4b5563; transition: background .15s; }
+.oc-switch-slide::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left .15s; }
+.oc-switch input:checked + .oc-switch-slide { background: #22c55e; }
+.oc-switch input:checked + .oc-switch-slide::after { left: 23px; }
+.oc-switch input:focus-visible + .oc-switch-slide { outline: 2px solid #a5d0ff; outline-offset: 2px; }
+.oc-switch input:disabled + .oc-switch-slide { opacity: .5; }

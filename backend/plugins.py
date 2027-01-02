@@ -22,6 +22,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 
+import bridge
+
 MANIFEST = "opencreator-plugin.json"
 
 
@@ -192,6 +194,25 @@ def open_link(manifest):
     return None
 
 
+def is_on(key):
+    code, data = bridge.data_get(key)
+    return code == 200 and data.get("value") == "1"
+
+
+def switches(manifest):
+    """"switches": [{"key", "label"}] of a plugin: the Dashboard draws an on/off for each. The value is "1" or "0" on the board of
+    the bridge (/api/data/<key>), where the plugin reads it. Missing: off."""
+    found = []
+    wanted = manifest.get("switches") if isinstance(manifest, dict) else None
+    for one in (wanted if isinstance(wanted, list) else [])[:6]:
+        key, label = (one.get("key"), one.get("label")) if isinstance(one, dict) else (None, None)
+        if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", key):
+            continue
+        found.append({"key": key, "label": label.strip()[:40] if isinstance(label, str) and label.strip() else key,
+                      "on": is_on(key)})
+    return found
+
+
 def git_item(folder):
     """git state of a folder, or None if it is not the top of a git checkout."""
     top = git(folder, "rev-parse", "--show-toplevel")
@@ -356,7 +377,7 @@ def plugin_items():
         item = {"id": pid, "name": m.get("name") or pid, "kind": "plugin", "installed": True,
                 "highlight": pid in ESSENTIAL, "description": m.get("description", ""),
                 "author": m.get("author", ""), "version": m.get("version"), "path": str(folder),
-                "open_link": open_link(m), "repository": m.get("repo") or m.get("homepage"),
+                "open_link": open_link(m), "switches": switches(m), "repository": m.get("repo") or m.get("homepage"),
                 "branch": None, "local_commit": None, "dirty": False, "git": False}
         for k in REMOTE_KEYS:
             item.setdefault(k, None)
@@ -458,6 +479,9 @@ def installed_plugins(force=False, remote=False):
     stamp = folder_stamp()
     with _lock:
         if not force and not remote and _cache["plugins"] is not None and _cache["stamp"] == stamp and now - _cache["time"] < CACHE_SECONDS:
+            for item in _cache["plugins"]:
+                for one in item.get("switches") or ():
+                    one["on"] = is_on(one["key"])
             return {"plugins": refresh_services(_cache["plugins"]), "cached": True, "user": current_user(),
                     "oc_plugin": oc_plugin_bin() is not None}
         previous = {p["id"]: p for p in (_cache["plugins"] or [])}

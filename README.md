@@ -490,6 +490,14 @@ The job runs **in a terminal** (a pseudo-terminal made with util-linux `script`)
 
 OpenCreator copies the settings between the printer and the SBC by itself (`OC_CONFIG_SYNC`), the folders of these plugins included. Each folder belongs to one machine only, `api-server` to the printer and `mode-monitor` to the SBC: the copy on the other one is removed (here `config/api-server`, within seconds), so that it never comes back over newer files.
 
+## On/off switches of the plugins
+
+A plugin of the SBC can have switches in its card of the Dashboard, here and in the one of the printer. In its `opencreator-plugin.json`:
+
+    "switches": [ { "key": "orca-redirect", "label": "Redirect" } ]
+
+Each one writes `1` or `0` in `~/printer_data/bridge/data/<key>`, where the plugin reads it. No file means off.
+
 ## Access from other networks
 
 This server answers only to the private networks (10.x, 172.16-31.x, 192.168.x); to anyone else it says `Access denied`, with the address it sees. For a VPN (Tailscale, WireGuard) or another VLAN: Dashboard, **Infos**, **Allowed networks**, one per line, for example `100.64.0.0/10` or `10.8.0.0/24`. It asks the same password as the plugins, and needs no restart. At most 16; outside the private ranges and `100.64.0.0/10` only up to a `/24`. The printer has its own list. By hand: `~/printer_data/mode-monitor-networks.txt`.

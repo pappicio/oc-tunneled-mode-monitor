@@ -121,6 +121,14 @@
       "url": "https://github.com/pappicio/oc-tunneled-kalico-update-fix.git"
     },
     {
+      "id": "oc-tunneled-orca-redirect",
+      "name": "Orca Redirect",
+      "author": "pappicio",
+      "description": "One address for OrcaSlicer, in SoC and in tunneled mode: http://<SBC IP>:7126. The SBC passes everything to the Klipper in use, its own or the one of the printer. On and off with the switch in the Dashboard. Provided as is, without any warranty: the author accepts no liability of any kind for any damage. Whoever installs or uses it does so at their own risk and under their own full responsibility.",
+      "url": "https://github.com/pappicio/oc-tunneled-orca-redirect.git",
+      "note": "After installing it, turn on its switch here, then set http://<SBC IP>:7126 as the host in OrcaSlicer."
+    },
+    {
       "id": "oc-tunneled-kscreen-view",
       "name": "OpenCreator KlipperScreen Remote Viewer",
       "author": "pappicio",

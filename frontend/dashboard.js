@@ -73,6 +73,34 @@
         return name ? scheme + (hostOf(name) || (name === MINE ? location.hostname : name)) : all;
     });
 
+    // "switches" in the json of a plugin of the SBC: an on/off for each, kept on the board of the SBC
+    function addSwitches(p, actions) {
+        for (const one of (p.installed && Array.isArray(p.switches)) ? p.switches : []) {
+            const label = el("label", "oc-switch");
+            const box = el("input");
+            box.type = "checkbox";
+            box.setAttribute("role", "switch");
+            box.checked = !!one.on;
+            box.addEventListener("change", async () => {
+                const on = box.checked;
+                box.disabled = true;
+                try {
+                    const response = await fetch("/api/data/" + encodeURIComponent(one.key), {
+                        method: "POST", headers: { "Content-Type": "text/plain" }, body: on ? "1" : "0"
+                    });
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    one.on = on;
+                } catch (problem) {
+                    box.checked = !on;
+                    window.alert(`Not saved: ${problem.message}`);
+                }
+                box.disabled = false;
+            });
+            label.append(box, el("span", "oc-switch-slide"), document.createTextNode(one.label));
+            actions.appendChild(label);
+        }
+    }
+
     const nameList = () => [...new Set([MINE, ...Object.keys(addresses)])].sort().reverse();
 
     async function tryNames() {
@@ -538,6 +566,7 @@
             open.rel = "noopener noreferrer";
             actions.appendChild(open);
         }
+        addSwitches(p, actions);
         const add = (label, cls, action) => {
             const node = button(label, cls, action);
             node.disabled = pluginBusy;
