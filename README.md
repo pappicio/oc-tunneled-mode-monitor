@@ -494,9 +494,13 @@ OpenCreator copies the settings between the printer and the SBC by itself (`OC_C
 
 A plugin of the SBC can have switches in its card of the Dashboard, here and in the one of the printer. In its `opencreator-plugin.json`:
 
-    "switches": [ { "key": "orca-redirect", "label": "Redirect" } ]
+    "switches": [
+      { "key": "orca-redirect", "label": "Redirect" },
+      { "key": "orca-redirect-screen", "label": "HappyScreen", "needs": "orca-redirect" }
+    ]
 
-Each one writes `1` or `0` in `~/printer_data/bridge/data/<key>`, where the plugin reads it. No file means off.
+Each one writes `1` or `0` in `~/printer_data/bridge/data/<key>`, where the plugin reads it. No file means off. With `needs` a switch is there
+only while the other one is on, and goes off with it.
 
 ## Access from other networks
 

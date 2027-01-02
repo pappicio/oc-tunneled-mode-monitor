@@ -75,30 +75,44 @@
 
     // "switches" in the json of a plugin of the SBC: an on/off for each, kept on the board of the SBC
     function addSwitches(p, actions) {
-        for (const one of (p.installed && Array.isArray(p.switches)) ? p.switches : []) {
+        const all = (p.installed && Array.isArray(p.switches)) ? p.switches : [];
+        const drawn = new Map();
+        const draw = () => {
+            for (const [one, { label, box }] of drawn) {
+                box.checked = !!one.on;
+                label.hidden = !!one.needs && !all.some(other => other.key === one.needs && other.on);
+            }
+        };
+        const save = async (one, on) => {
+            const response = await fetch("/api/data/" + encodeURIComponent(one.key), {
+                method: "POST", headers: { "Content-Type": "text/plain" }, body: on ? "1" : "0"
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            one.on = on;
+        };
+        for (const one of all) {
             const label = el("label", "oc-switch");
             const box = el("input");
             box.type = "checkbox";
             box.setAttribute("role", "switch");
-            box.checked = !!one.on;
             box.addEventListener("change", async () => {
                 const on = box.checked;
                 box.disabled = true;
                 try {
-                    const response = await fetch("/api/data/" + encodeURIComponent(one.key), {
-                        method: "POST", headers: { "Content-Type": "text/plain" }, body: on ? "1" : "0"
-                    });
-                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                    one.on = on;
+                    // those that need this one go off with it
+                    if (!on) for (const other of all) if (other.needs === one.key && other.on) await save(other, false);
+                    await save(one, on);
                 } catch (problem) {
-                    box.checked = !on;
                     window.alert(`Not saved: ${problem.message}`);
                 }
                 box.disabled = false;
+                draw();
             });
             label.append(box, el("span", "oc-switch-slide"), document.createTextNode(one.label));
+            drawn.set(one, { label, box });
             actions.appendChild(label);
         }
+        draw();
     }
 
     const nameList = () => [...new Set([MINE, ...Object.keys(addresses)])].sort().reverse();
