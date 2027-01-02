@@ -836,7 +836,20 @@
         }
         bar.appendChild(el("span", "oc-pl-message", socMessage));
         block.appendChild(bar);
-        if (!socReport) return;
+        if (!socReport) {
+            // never linked, and nobody answers: an SBC that was there before the printer
+            if (!socBusy && socTried && pluginData?.printer_linked === false) {
+                const line = el("div", "oc-no-sbc");
+                const add = button("+ Add printer", "oc-pl-button primary", () => runAction("Add printer",
+                    "A Creator 5 with OpenCreator, on and on the same network, with SSH on.\n\n" +
+                    "First the login of this SBC. Then, in the next window, IP address, user and password of the printer are asked once: the API Server is " +
+                    "installed there, the two are linked and nothing is asked any more.", "add-printer"));
+                add.disabled = pluginBusy;
+                line.append(add, el("small", "", "No printer found. If there is one, check that it is on and connected."));
+                block.appendChild(line);
+            }
+            return;
+        }
 
         const form = el("form", "oc-pl-install");
         const url = el("input", "oc-modal-input");

@@ -23,6 +23,7 @@ from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 
 import bridge
+import oc_net
 
 MANIFEST = "opencreator-plugin.json"
 
@@ -474,7 +475,7 @@ def collect_plugins(force=False, remote=False):
     """What is installed is in "plugins", as always (the installers and the API Server read it); the others in "available"."""
     data = installed_plugins(force, remote)
     mark_sources(data["plugins"])
-    return {**data, "available": available_plugins(data["plugins"])}
+    return {**data, "available": available_plugins(data["plugins"]), "printer_linked": bool(oc_net.linked())}
 
 
 def installed_plugins(force=False, remote=False):
@@ -636,6 +637,10 @@ def job_script(action, target):
                 "  echo '>>> git clone %(url)s'; git clone %(url)s %(d)s\n"
                 "fi\n"
                 "echo '>>> install.sh'; sh %(d)s/install.sh\n") % {"d": d, "url": q(PM_URL)}, None
+    if action == "add-printer":         # over SSH: it asks address and login of the printer in the terminal of the job
+        if oc_net.linked():
+            return None, "A printer is already linked (oc-plugin link)"
+        return "echo '$ add-printer.sh'\nsh %s\n" % q(str(Path(__file__).resolve().parent.parent / "scripts" / "add-printer.sh")), None
     if oc_plugin_bin() is None:
         return None, "oc-plugin is not installed: install the OC plugin manager for SBC first"
     if action == "install-url":

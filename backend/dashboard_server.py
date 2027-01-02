@@ -577,7 +577,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             # The custom header blocks requests forged by other web pages.
             if self.headers.get("X-OC-Update") != "1":
                 result = {"success": False, "error": "Forbidden"}
-            elif action not in ("pm-install", "pm-update", "update", "force-update", "install-url", "remove", "remove-all"):
+            elif action not in ("pm-install", "pm-update", "update", "force-update", "install-url", "remove", "remove-all", "add-printer"):
                 result = {"success": False, "error": "Unknown action"}
             else:
                 error = check_user(body.get("user")) or check_password(password)

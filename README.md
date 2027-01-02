@@ -490,6 +490,12 @@ The job runs **in a terminal** (a pseudo-terminal made with util-linux `script`)
 
 OpenCreator copies the settings between the printer and the SBC by itself (`OC_CONFIG_SYNC`), the folders of these plugins included. Each folder belongs to one machine only, `api-server` to the printer and `mode-monitor` to the SBC: the copy on the other one is removed (here `config/api-server`, within seconds), so that it never comes back over newer files.
 
+## Add printer
+
+On an SBC that was set up before the printer, **SOC Plugins** has the button **+ Add printer**, only while no printer is linked and none
+answers. It asks in its window the IP address, user and password of the printer, installs the API Server there and links the two machines.
+The password goes to `ssh` only and is not stored. By hand: `sh scripts/add-printer.sh`.
+
 ## On/off switches of the plugins
 
 A plugin of the SBC can have switches in its card of the Dashboard, here and in the one of the printer. In its `opencreator-plugin.json`:

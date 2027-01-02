@@ -553,3 +553,7 @@ a.oc-pl-button { display: inline-block; text-decoration: none; }
 .oc-switch input:checked + .oc-switch-slide::after { left: 23px; }
 .oc-switch input:focus-visible + .oc-switch-slide { outline: 2px solid #a5d0ff; outline-offset: 2px; }
 .oc-switch input:disabled + .oc-switch-slide { opacity: .5; }
+
+/* no printer yet: the way to add one */
+.oc-no-sbc { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
+.oc-no-sbc small { color: #94a3b8; }
